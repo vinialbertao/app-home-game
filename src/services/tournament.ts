@@ -339,16 +339,20 @@ export function useRegisterAddon(game: { id: string; groupId: string }) {
   });
 }
 
-/** Atrasado: alguém da lista do grupo (playerId) ou um nome novo (name). Senta na mesa com menos gente. */
+/**
+ * Atrasado: alguém da lista do grupo (playerId), quem entrou pelo convite e ainda não tem nome (profileId: o nome
+ * é criado com o nome da conta, já ligado a ela) ou um nome novo (name). Senta na mesa com menos gente.
+ */
 export function useAddLatePlayer(game: TournamentGame) {
   return useMutation({
-    mutationFn: async (who: { playerId: string } | { name: string }) => {
-      const { data: gamePlayerId, error } = await getSupabase().rpc(
-        'add_late_player',
+    mutationFn: async (who: { playerId: string } | { name: string } | { profileId: string }) => {
+      const args =
         'playerId' in who
           ? { p_game_id: game.id, p_player_id: who.playerId }
-          : { p_game_id: game.id, p_name: who.name },
-      );
+          : 'profileId' in who
+            ? { p_game_id: game.id, p_profile_id: who.profileId }
+            : { p_game_id: game.id, p_name: who.name };
+      const { data: gamePlayerId, error } = await getSupabase().rpc('add_late_player', args);
       if (error) {
         if (error.message.includes('Não entra mais'))
           throw new Error('O período de rebuy acabou: não entra mais ninguém.');
@@ -360,6 +364,7 @@ export function useAddLatePlayer(game: TournamentGame) {
     onSuccess: () => {
       invalidate(game);
       queryClient.invalidateQueries({ queryKey: queryKeys.players(game.groupId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.members(game.groupId) });
     },
   });
 }

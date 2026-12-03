@@ -827,7 +827,7 @@ export type Database = {
       join_group: { Args: { p_invite_code: string }; Returns: string }
       my_birth_date: { Args: never; Returns: string }
       add_late_player: {
-        Args: { p_game_id: string; p_name?: string; p_player_id?: string }
+        Args: { p_game_id: string; p_name?: string; p_player_id?: string; p_profile_id?: string }
         Returns: string
       }
       eliminate_player: { Args: { p_game_player_id: string }; Returns: number }

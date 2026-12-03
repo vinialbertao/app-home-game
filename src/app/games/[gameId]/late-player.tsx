@@ -4,7 +4,7 @@ import { Alert, StyleSheet, View } from 'react-native';
 
 import { AppText, Button, Card, EmptyState, FormMessage, LoadingState, Screen, TextField } from '@/components';
 import { formatBRL } from '@/lib/money';
-import { usePlayers } from '@/services/players';
+import { useMembers, usePlayers } from '@/services/players';
 import { useAddLatePlayer, useTournament, type TournamentGame } from '@/services/tournament';
 import { spacing } from '@/theme';
 
@@ -24,6 +24,7 @@ export default function LatePlayerScreen() {
 
 function LatePlayer({ game }: { game: TournamentGame }) {
   const players = usePlayers(game.groupId);
+  const members = useMembers(game.groupId);
   const add = useAddLatePlayer(game);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +39,11 @@ function LatePlayer({ game }: { game: TournamentGame }) {
 
   const inGame = new Set(game.players.map((p) => p.playerId));
   const available = (players.data ?? []).filter((p) => p.active && !inGame.has(p.id));
+  // Entraram pelo convite e ainda não têm nome na lista.
+  const linked = new Set((players.data ?? []).map((p) => p.profileId).filter(Boolean));
+  const withoutName = (members.data ?? []).filter((m) => !linked.has(m.userId));
 
-  function confirm(label: string, who: { playerId: string } | { name: string }) {
+  function confirm(label: string, who: { playerId: string } | { name: string } | { profileId: string }) {
     Alert.alert(
       `Adicionar ${label}?`,
       `Entra com o buy-in de ${formatBRL(game.settings.buyinCents)} e senta na mesa com menos gente.`,
@@ -59,6 +63,23 @@ function LatePlayer({ game }: { game: TournamentGame }) {
 
   return (
     <Screen>
+      {withoutName.length > 0 ? (
+        <View style={styles.section}>
+          <AppText variant="heading">Entraram pelo convite</AppText>
+          <AppText variant="caption">Ainda sem nome na lista: o app cria o nome já ligado à conta.</AppText>
+          {withoutName.map((member) => (
+            <Card
+              key={member.userId}
+              accessibilityLabel={`Adicionar ${member.displayName}`}
+              onPress={() => confirm(member.displayName, { profileId: member.userId })}
+            >
+              <AppText variant="label">{member.displayName}</AppText>
+              <AppText variant="caption">{member.publicId}</AppText>
+            </Card>
+          ))}
+        </View>
+      ) : null}
+
       <View style={styles.section}>
         <AppText variant="heading">Da lista do grupo</AppText>
         {players.isLoading ? <LoadingState /> : null}

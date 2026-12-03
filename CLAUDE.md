@@ -143,7 +143,8 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   `paused_at`) e anda sozinho quando o tempo acaba; o celular do host grava a nova posição (`useClockControl`
   'sync'). Pausar grava `paused_at`; continuar empurra `level_started_at` o tempo que ficou pausado.
   `register_addon` (host ou dealer; só no intervalo do add-on = `private.addon_break_position`; um por pessoa) e
-  `add_late_player(game, player_id | name)` (só o host, só com `rebuy_open`; nome novo entra na lista do grupo).
+  `add_late_player(game, player_id | name | profile_id)` (só o host, só com `rebuy_open`; nome novo entra na lista do
+  grupo; `profile_id` = quem entrou pelo convite e ainda não tem nome: cria o nome da conta já ligado a ela).
 - O projeto do Supabase é do plano grátis: depois de 7 dias sem uso ele pausa sozinho e o app não conecta. Para
   voltar: painel do Supabase → projeto → "Restore project" (ou pedir ao Claude, que restaura pelo MCP).
   Depois da restauração de 03/12 o Supabase passou a recusar a chave `sb_publishable_...` ("invalid API key"),
@@ -258,7 +259,8 @@ Decisões tomadas:
   intervalo do add-on, um por pessoa (host ou dealer da mesa registram). A voz ("Blinds subindo para…") sai só no
   celular do host; cada um pode ligar ou desligar a voz no próprio celular. Atrasado (só com o rebuy aberto): o
   host escolhe alguém da lista do grupo ou digita um nome novo (entra na lista do grupo); o app senta na mesa com
-  menos gente e cobra o buy-in normal. A 5c sai em duas partes: 5c-1 (relógio dos níveis, add-on, atrasado,
+  menos gente e cobra o buy-in normal. Na tela do atrasado também aparece quem entrou pelo convite e ainda não tem
+  nome: um toque cria o nome ligado à conta e põe no torneio. A 5c sai em duas partes: 5c-1 (relógio dos níveis, add-on, atrasado,
   premiação ao vivo, alertas) e 5c-2 (relógio da jogada em tempo real) (03/12).
 - Nome do app: **Mesa Final** (03/12).
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
