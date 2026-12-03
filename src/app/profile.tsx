@@ -1,15 +1,18 @@
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Avatar, Button, Card, FormMessage, LoadingState, Screen, TextField } from '@/components';
 import { checkDisplayName } from '@/lib/authForm';
+import { formatBRL } from '@/lib/money';
 import { signOut } from '@/services/auth';
+import { useMyHistory } from '@/services/history';
 import { useMyProfile, useUpdateMyProfile, useUploadAvatar, type MyProfile } from '@/services/profile';
-import { colors, spacing } from '@/theme';
+import { colors, minTouchSize, spacing } from '@/theme';
 
-/** Meus dados: foto, nome, ID (para copiar), chave Pix e sair. Histórico por grupo entra na versão 2. */
+/** Meus dados: foto, nome, ID (para copiar), chave Pix, histórico (cash e torneio, com saldo) e sair. */
 export default function ProfileScreen() {
   const profile = useMyProfile();
   if (!profile.data) {
@@ -124,10 +127,7 @@ function ProfileForm({ me }: { me: MyProfile }) {
 
       <FormMessage message={message?.text} tone={message?.tone} />
 
-      <Card>
-        <AppText variant="heading">Meu histórico</AppText>
-        <AppText variant="caption">Jogos e saldo em cada grupo chegam na versão 2.</AppText>
-      </Card>
+      <HistoryCard />
     </Screen>
   );
 }
@@ -136,4 +136,74 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center', gap: spacing.xs },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   id: { flex: 1, fontSize: 24, lineHeight: 30, letterSpacing: 1, color: colors.gold },
+});
+
+function signed(cents: number): string {
+  if (cents > 0) return `+${formatBRL(cents)}`;
+  if (cents < 0) return `−${formatBRL(-cents)}`;
+  return formatBRL(0);
+}
+
+/** Meus jogos encerrados (cash e torneio) com o saldo de cada um. Toque abre o resultado. */
+function HistoryCard() {
+  const history = useMyHistory();
+  const entries = history.data ?? [];
+  const total = entries.reduce((sum, e) => sum + e.netCents, 0);
+  return (
+    <Card>
+      <AppText variant="heading">Meu histórico</AppText>
+      {history.isLoading ? <LoadingState /> : null}
+      {history.error ? <AppText variant="caption">Não deu para carregar o histórico.</AppText> : null}
+      {!history.isLoading && entries.length === 0 ? (
+        <AppText variant="caption">Quando um cash ou torneio seu terminar, ele aparece aqui com o seu saldo.</AppText>
+      ) : null}
+      {entries.length > 0 ? (
+        <View style={historyStyles.line}>
+          <AppText variant="label" style={historyStyles.flex}>
+            Saldo nos últimos {entries.length} {entries.length === 1 ? 'jogo' : 'jogos'}
+          </AppText>
+          <AppText variant="number" style={total > 0 ? historyStyles.win : total < 0 ? historyStyles.loss : undefined}>
+            {signed(total)}
+          </AppText>
+        </View>
+      ) : null}
+      {entries.map((e) => (
+        <Pressable
+          key={e.gameId}
+          accessibilityRole="button"
+          accessibilityLabel={`Abrir ${e.type === 'tournament' ? 'torneio' : 'cash'} de ${formatDay(e.date)}`}
+          onPress={() => router.push({ pathname: '/games/[gameId]', params: { gameId: e.gameId } })}
+          style={historyStyles.row}
+        >
+          <View style={historyStyles.flex}>
+            <AppText variant="label">
+              {e.type === 'tournament' ? `Torneio${e.position ? ` · ${e.position}º de ${e.playerCount}` : ''}` : 'Cash'}
+            </AppText>
+            <AppText variant="caption">
+              {e.groupName} · {formatDay(e.date)}
+            </AppText>
+          </View>
+          <AppText
+            variant="number"
+            style={e.netCents > 0 ? historyStyles.win : e.netCents < 0 ? historyStyles.loss : undefined}
+          >
+            {signed(e.netCents)}
+          </AppText>
+        </Pressable>
+      ))}
+    </Card>
+  );
+}
+
+function formatDay(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+const historyStyles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: minTouchSize },
+  flex: { flex: 1 },
+  win: { color: colors.success },
+  loss: { color: colors.danger },
 });

@@ -82,6 +82,8 @@ function RootNavigator() {
         <Stack.Screen name="games/[gameId]/tournament" options={{ title: 'Torneio' }} />
         <Stack.Screen name="games/[gameId]/table/[tableNumber]" options={{ title: 'Relógio da jogada' }} />
         <Stack.Screen name="games/[gameId]/chips/[gamePlayerId]" options={{ title: 'Fichas', presentation: 'modal' }} />
+        <Stack.Screen name="games/[gameId]/deal" options={{ title: 'Acordo na mesa final' }} />
+        <Stack.Screen name="games/[gameId]/result" options={{ title: 'Resultado' }} />
         <Stack.Screen name="games/[gameId]/late-player" options={{ title: 'Chegou atrasado', presentation: 'modal' }} />
         <Stack.Screen name="games/[gameId]/index" options={{ title: 'Cash' }} />
         <Stack.Screen name="games/[gameId]/player/[gamePlayerId]" options={{ title: 'Jogador' }} />

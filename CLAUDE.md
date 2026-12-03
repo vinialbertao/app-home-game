@@ -48,9 +48,11 @@ src/app/            telas (Expo Router: cada arquivo é uma rota)
   games/[gameId]/tournament.tsx    Torneio em jogo: relógio dos níveis, mesas, dealer, Rebuy/Caiu/Add-on, balanceamento,
                                    mesa final, premiação ao vivo, voz e vibração
   games/[gameId]/late-player.tsx   Quem chegou atrasado (da lista do grupo ou nome novo)
+  games/[gameId]/deal.tsx          Acordo na mesa final (host digita os prêmios; dividir igual / pelas fichas)
+  games/[gameId]/result.tsx        Resultado do torneio: classificação, saldo, acerto via host, WhatsApp, reabrir
   games/[gameId]/chips/[gamePlayerId].tsx  Contagem de fichas do torneio (por cor ou total), do jogador ou lançada por outro
   games/[gameId]/table/[tableNumber].tsx  Relógio da jogada da mesa (host e dealer): vez, Saiu o flop, Nova mão, time bank
-  profile.tsx       Meus dados (foto, nome, ID, Pix, histórico)
+  profile.tsx       Meus dados (foto, nome, ID, Pix, histórico de cash e torneio com saldo)
 src/components/     componentes visuais reutilizáveis (importe de '@/components')
 src/hooks/          hooks de aparelho: voz, vibração, tela ligada, relógio da tela (tournamentAlerts.ts)
 src/lib/            regras e cálculos puros, sem React e sem Supabase, sempre com testes
@@ -163,6 +165,15 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   (o próprio jogador, o dealer da mesa dele ou o host; só `live`, contagem ligada e jogador vivo). Contagem antes do
   começo da rodada = desatualizada. Ranking, estimativa (última contagem + rebuys/add-on depois dela; quem nunca
   contou = tudo o que recebeu), stack médio, BB e conferência em `src/lib/chipCount.ts`.
+- Resultado do torneio (5d): `finish_tournament(jogo, vivos)` (só o host, só `live`): `vivos` = quem não caiu, com
+  posição e prêmio (só o campeão, ou todos no acordo). O banco calcula o prêmio de quem caiu pelas porcentagens
+  (`floor(total × % / 10000) × 100`, igual a `prizeAmounts`), confere que a soma = total arrecadado, grava
+  `game_players.finish_position` / `prize_cents`, cria o nome do host na lista se ele não tiver e grava o acerto via
+  host (saldo = prêmio − gasto; negativo paga o host, positivo recebe do host; o host fica de fora). Encerrar pausa o
+  relógio. `reopen_tournament` desfaz tudo enquanto ninguém marcou pagamento. Cálculos do app em
+  `src/lib/tournamentResult.ts`. `useCashGame` traz `parties` (jogadores + host que não jogou) para nomes e Pix.
+- Histórico (Meus dados, `useMyHistory`): saldo de cada jogo = recebido − pago nas transferências do acerto
+  (`src/lib/history.ts`); vale para cash e torneio, inclusive para o host.
 - Funções com checagem de permissão: sempre `if not coalesce(..., false)`. Uma comparação com nulo (jogador sem
   conta, `host_id` nulo) dá nulo, e `if not (nulo)` deixa passar (corrigido em `report_chips`, `player_busted` e
   `register_addon` em 03/12).
@@ -214,7 +225,8 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
   - [x] 5c — Torneio ao vivo (relógio dos níveis, add-on, atrasado, premiação ao vivo, alertas, relógio da jogada em tempo real, troca de mesa); testada com dois celulares em 03/12
   - [x] 5c+ — Contagem de fichas e ranking (opcional na estrutura), torneio sem duração (o host escolhe o tempo do
     nível); testada com dois celulares em 03/12
-  - [ ] 5d — Resultado
+  - [ ] 5d — Resultado (campeão, acordo na mesa final, classificação, acerto via host, WhatsApp, reabrir, histórico):
+    construída em 03/12; falta testar no iPhone
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
 - [ ] Fase 7 — Testes e distribuição
@@ -308,6 +320,11 @@ Decisões tomadas:
 - Torneio sem duração (03/12): o host não diz quantas horas o torneio vai durar; ele dura o que precisar. A primeira
   tela pede o tempo de cada nível (10, 15, 20, 30 min ou outro, de 5 a 60). Na tela da estrutura, "Minutos de cada
   nível" muda todos os níveis de uma vez (com confirmação; os blinds não mudam).
+- Resultado do torneio (5d, 03/12): quando sobra um, o host vê "Temos um campeão" e confirma em "Encerrar torneio"
+  (dá para desfazer o último "Caiu" antes). Na mesa final, "Encerrar com acordo": o host digita quanto cada um leva
+  (atalhos "Dividir igual" e "Pelas fichas" com a contagem ligada); quem já caiu fica com o prêmio da posição e quem
+  leva mais fica em 1º. Acerto via host, com o nome do host criado na lista se ele não tiver. O host reabre enquanto
+  ninguém marcou pagamento. Meus dados mostra o histórico de cash e torneio com o saldo de cada um.
 - Nome do app: **Mesa Final** (03/12).
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",

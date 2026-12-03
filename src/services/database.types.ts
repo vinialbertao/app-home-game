@@ -335,6 +335,7 @@ export type Database = {
           game_id: string
           id: string
           player_id: string
+          prize_cents: number
           time_banks_used: number
         }
         Insert: {
@@ -344,6 +345,7 @@ export type Database = {
           game_id: string
           id?: string
           player_id: string
+          prize_cents?: number
           time_banks_used?: number
         }
         Update: {
@@ -353,6 +355,7 @@ export type Database = {
           game_id?: string
           id?: string
           player_id?: string
+          prize_cents?: number
           time_banks_used?: number
         }
         Relationships: [
@@ -906,6 +909,10 @@ export type Database = {
     }
     Functions: {
       create_group: { Args: { p_name: string }; Returns: string }
+      finish_tournament: {
+        Args: { p_alive: Json; p_game_id: string }
+        Returns: undefined
+      }
       find_profile_by_public_id: {
         Args: { p_public_id: string }
         Returns: {
@@ -944,6 +951,7 @@ export type Database = {
         Returns: string
       }
       undo_elimination: { Args: { p_game_player_id: string }; Returns: undefined }
+      reopen_tournament: { Args: { p_game_id: string }; Returns: undefined }
       report_chips: {
         Args: { p_by_color?: Json; p_chips: number; p_game_player_id: string }
         Returns: undefined

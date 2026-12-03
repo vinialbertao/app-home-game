@@ -35,7 +35,13 @@ export type GamePlayer = {
   /** já foi contado de algum jeito (por cor ou pelo total) */
   isCounted: boolean;
   adjustments: Cents[];
+  /** Torneio encerrado: posição final e prêmio (0 no cash). */
+  finishPosition: number | null;
+  prizeCents: Cents;
 };
+
+/** Quem aparece no acerto (jogadores + o host do torneio, se ele não jogou), para nome e Pix. */
+export type SettlementParty = { playerId: string; name: string; profileId: string | null; pixKey: string | null };
 
 export type Adjustment = { id: string; gamePlayerId: string; amountCents: Cents; reason: string; createdAt: string };
 
@@ -64,6 +70,7 @@ export type CashGame = {
   players: GamePlayer[];
   adjustments: Adjustment[];
   settlements: Settlement[];
+  parties: SettlementParty[];
 };
 
 /** Para os cálculos de src/lib/cash */
@@ -108,7 +115,9 @@ async function fetchCashGame(gameId: string, userId: string): Promise<CashGame |
   const [players, buyins, counts, adjustments, settlements, kit] = await Promise.all([
     supabase
       .from('game_players')
-      .select('id, player_id, counted_cents, players(name, profile_id, pix_key, profiles(pix_key))')
+      .select(
+        'id, player_id, counted_cents, finish_position, prize_cents, players(name, profile_id, pix_key, profiles(pix_key))',
+      )
       .eq('game_id', gameId)
       .order('created_at'),
     supabase
@@ -153,8 +162,29 @@ async function fetchCashGame(gameId: string, userId: string): Promise<CashGame |
       countedCents: gp.counted_cents,
       isCounted: counted.length > 0 || gp.counted_cents !== null,
       adjustments: adjustments.data!.filter((a) => a.game_player_id === gp.id).map((a) => a.amount_cents),
+      finishPosition: gp.finish_position,
+      prizeCents: gp.prize_cents,
     };
   });
+
+  // No torneio o host pode não ter jogado: ele aparece no acerto mesmo assim.
+  const inGame = new Set(gamePlayers.map((p) => p.playerId));
+  const missing = [
+    ...new Set(settlements.data!.flatMap((s) => [s.from_player_id, s.to_player_id]).filter((id) => !inGame.has(id))),
+  ];
+  const extras = missing.length
+    ? await supabase.from('players').select('id, name, profile_id, pix_key, profiles(pix_key)').in('id', missing)
+    : { data: [], error: null };
+  if (extras.error) throw extras.error;
+  const parties: SettlementParty[] = [
+    ...gamePlayers.map((p) => ({ playerId: p.playerId, name: p.name, profileId: p.profileId, pixKey: p.pixKey })),
+    ...extras.data!.map((p) => ({
+      playerId: p.id,
+      name: p.name,
+      profileId: p.profile_id,
+      pixKey: p.profiles?.pix_key || p.pix_key || null,
+    })),
+  ];
 
   return {
     id: game.id,
@@ -176,6 +206,7 @@ async function fetchCashGame(gameId: string, userId: string): Promise<CashGame |
       reason: a.reason,
       createdAt: a.created_at,
     })),
+    parties,
     settlements: settlements.data!.map((s) => ({
       id: s.id,
       fromPlayerId: s.from_player_id,

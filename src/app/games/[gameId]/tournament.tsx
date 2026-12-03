@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
@@ -47,11 +47,15 @@ import {
   type SeatedTable,
 } from '@/lib/seating';
 import { canRebuyMore, rebuyOpen } from '@/lib/tournament';
+import { championPrizes } from '@/lib/tournamentResult';
 import { useServerOffset, useShotClocks, useTimeBank } from '@/services/shotClock';
 import {
+  prizePool,
+  resultPlayers,
   spentCents,
   toChipPlayers,
   useBeginTournament,
+  useFinishTournament,
   useClockControl,
   useRegisterAddon,
   useUpdatePrizePercents,
@@ -84,6 +88,9 @@ export default function TournamentGameScreen() {
       </Screen>
     );
   }
+  if (game.data.status === 'finished') {
+    return <Redirect href={{ pathname: '/games/[gameId]/result', params: { gameId } }} />;
+  }
   return <TournamentTables game={game.data} />;
 }
 
@@ -105,6 +112,7 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   const syncChips = useSyncChipRound(game);
   const chipSettingsMutation = useUpdateChipCountSettings(game);
   const [editingChipCount, setEditingChipCount] = useState(false);
+  const finish = useFinishTournament(game);
 
   const byId = new Map(game.players.map((p) => [p.id, p]));
   const nameOf = (id: string | null) => (id ? (byId.get(id)?.name ?? 'Jogador') : '');
@@ -447,6 +455,25 @@ function TournamentTables({ game }: { game: TournamentGame }) {
     );
   }
 
+  /** Sobrou um: o host confirma e o campeão leva o que não foi para quem já caiu. */
+  function finishWithChampion(champion: TournamentPlayer) {
+    const prizes = championPrizes(resultPlayers(game), prizePool(game), game.settings.prizePercents);
+    Alert.alert(
+      `Encerrar o torneio?`,
+      `${champion.name} é o campeão. Se o último "Caiu" foi engano, desfaça antes em "Já caíram".`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Encerrar',
+          onPress: () =>
+            finish.mutate([{ gamePlayerId: champion.id, position: 1, prizeCents: prizes.get(champion.id) ?? 0 }], {
+              onError: fail,
+            }),
+        },
+      ],
+    );
+  }
+
   function openChipCount(gamePlayerId: string) {
     router.push({ pathname: '/games/[gameId]/chips/[gamePlayerId]', params: { gameId: game.id, gamePlayerId } });
   }
@@ -534,6 +561,18 @@ function TournamentTables({ game }: { game: TournamentGame }) {
               : ''}
             {me.buyins.some((b) => b.kind === 'addon') ? ' + add-on' : ''}
           </AppText>
+        </Card>
+      ) : null}
+
+      {/* Fim do torneio: sobrou um */}
+      {game.status === 'live' && alive.length === 1 ? (
+        <Card style={styles.alertCard}>
+          <AppText variant="heading">Temos um campeão: {alive[0].name}! 🏆</AppText>
+          {game.isHost ? (
+            <Button title="Encerrar torneio" onPress={() => finishWithChampion(alive[0])} loading={finish.isPending} />
+          ) : (
+            <AppText variant="caption">Esperando o host encerrar o torneio.</AppText>
+          )}
         </Card>
       ) : null}
 
@@ -737,6 +776,14 @@ function TournamentTables({ game }: { game: TournamentGame }) {
             </View>
           ))}
         </Card>
+      ) : null}
+
+      {game.isHost && game.status === 'live' && tables.length === 1 && alive.length >= 2 ? (
+        <Button
+          title="Encerrar com acordo"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/games/[gameId]/deal', params: { gameId: game.id } })}
+        />
       ) : null}
 
       {game.isHost && openRebuy && game.status !== 'finished' ? (

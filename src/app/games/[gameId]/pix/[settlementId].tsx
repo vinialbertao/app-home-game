@@ -36,8 +36,8 @@ export default function PixScreen() {
     );
   }
 
-  const receiver = game.data.players.find((p) => p.playerId === settlement.toPlayerId);
-  const payer = game.data.players.find((p) => p.playerId === settlement.fromPlayerId);
+  const receiver = game.data.parties.find((p) => p.playerId === settlement.toPlayerId);
+  const payer = game.data.parties.find((p) => p.playerId === settlement.fromPlayerId);
   const key = receiver?.pixKey ? normalizePixKey(receiver.pixKey) : null;
 
   if (!receiver || !key) {

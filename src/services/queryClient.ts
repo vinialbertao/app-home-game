@@ -14,6 +14,7 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   myProfile: ['my-profile'] as const,
   myGroups: ['my-groups'] as const,
+  myHistory: ['my-history'] as const,
   group: (groupId: string) => ['group', groupId] as const,
   players: (groupId: string) => ['players', groupId] as const,
   members: (groupId: string) => ['members', groupId] as const,

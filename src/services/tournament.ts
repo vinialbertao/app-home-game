@@ -5,6 +5,7 @@ import type { Cents } from '@/lib/money';
 import { drawSeats, seatAt, type SeatedTable } from '@/lib/seating';
 import type { StructureLevel } from '@/lib/structure';
 import type { TournamentDraft, TournamentSettings } from '@/lib/tournament';
+import type { ResultPlayer } from '@/lib/tournamentResult';
 
 import type { Json } from './database.types';
 import type { BuyinEntry, GameStatus } from './games';
@@ -154,13 +155,15 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
   };
 }
 
-/** Torneio completo. Atualiza a cada 3 s para todo mundo (host e dealers mexem nas mesas). */
+/** Torneio completo. Atualiza a cada 3 s para todo mundo (host e dealers mexem nas mesas); encerrado, a cada 10 s. */
 export function useTournament(gameId: string) {
   const userId = useUserId();
   return useQuery({
     queryKey: queryKeys.tournament(gameId),
     queryFn: () => fetchTournament(gameId, userId),
-    refetchInterval: (query) => (query.state.data === null || query.state.data?.status === 'finished' ? false : 3000),
+    // Encerrado: mais devagar (só para ver se o host reabriu).
+    refetchInterval: (query) =>
+      query.state.data === null ? false : query.state.data?.status === 'finished' ? 10_000 : 3000,
   });
 }
 
@@ -302,6 +305,22 @@ export function toChipPlayers(players: TournamentPlayer[]): ChipPlayer[] {
     name: p.name,
     entries: p.buyins.map((b) => ({ chips: b.chips, createdAt: b.createdAt })),
     count: p.chipCount,
+  }));
+}
+
+/** Total arrecadado (buy-ins, rebuys e add-ons de todos): é o total dos prêmios. */
+export function prizePool(game: Pick<TournamentGame, 'players'>): Cents {
+  return game.players.reduce((sum, p) => sum + spentCents(p), 0);
+}
+
+/** Jogadores no formato de `src/lib/tournamentResult`. */
+export function resultPlayers(game: Pick<TournamentGame, 'players'>): ResultPlayer[] {
+  return game.players.map((p) => ({
+    id: p.id,
+    playerId: p.playerId,
+    name: p.name,
+    spentCents: spentCents(p),
+    eliminatedPosition: p.eliminatedPosition,
   }));
 }
 
@@ -485,5 +504,58 @@ export function useUpdateChipCountSettings(game: TournamentGame) {
       if (error || !data?.length) throw new Error('Só o host muda a contagem de fichas.');
     },
     onSuccess: () => invalidate(game),
+  });
+}
+
+/**
+ * Encerra o torneio (só o host). `alive` = quem ainda está no torneio, com posição e prêmio: sem acordo é só o
+ * campeão. O banco confere os prêmios e grava o acerto via host.
+ */
+export function useFinishTournament(game: { id: string; groupId: string }) {
+  return useMutation({
+    mutationFn: async (alive: { gamePlayerId: string; position: number; prizeCents: Cents }[]) => {
+      const { error } = await getSupabase().rpc('finish_tournament', {
+        p_game_id: game.id,
+        p_alive: alive.map((a) => ({
+          game_player_id: a.gamePlayerId,
+          position: a.position,
+          prize_cents: a.prizeCents,
+        })) as unknown as Json,
+      });
+      if (error) {
+        if (error.message.includes('soma dos prêmios'))
+          throw new Error('A soma dos prêmios precisa ser igual ao total arrecadado.');
+        if (error.message.includes('todos os jogadores'))
+          throw new Error('Alguém caiu ou voltou enquanto isso. Confira e tente de novo.');
+        if (error.message.includes('Só o host')) throw new Error('Só o host encerra o torneio.');
+        throw new Error('Não foi possível encerrar o torneio.');
+      }
+    },
+    onSuccess: () => {
+      invalidate(game);
+      queryClient.invalidateQueries({ queryKey: queryKeys.game(game.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.groupSettlements(game.groupId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.players(game.groupId) });
+      queryClient.invalidateQueries({ queryKey: ['my-history'] });
+    },
+  });
+}
+
+/** Reabre o torneio (só o host, enquanto ninguém marcou pagamento). */
+export function useReopenTournament(game: { id: string; groupId: string }) {
+  return useMutation({
+    mutationFn: async () => {
+      const { error } = await getSupabase().rpc('reopen_tournament', { p_game_id: game.id });
+      if (error) {
+        if (error.message.includes('pagamento')) throw new Error('Alguém já marcou pagamento: não dá para reabrir.');
+        throw new Error('Só o host reabre o torneio.');
+      }
+    },
+    onSuccess: () => {
+      invalidate(game);
+      queryClient.invalidateQueries({ queryKey: queryKeys.game(game.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.groupSettlements(game.groupId) });
+      queryClient.invalidateQueries({ queryKey: ['my-history'] });
+    },
   });
 }

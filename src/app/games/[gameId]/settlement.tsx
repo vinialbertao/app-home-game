@@ -10,6 +10,7 @@ import {
   GameDeleted,
   LoadingState,
   Screen,
+  TransferCard,
   useRememberGroup,
 } from '@/components';
 import { playerResults } from '@/lib/cash';
@@ -22,7 +23,6 @@ import {
   useMarkSettlement,
   useReopenCount,
   type CashGame,
-  type Settlement,
 } from '@/services/games';
 import { useGroup } from '@/services/groups';
 import { useUserId } from '@/services/session';
@@ -157,83 +157,6 @@ function SettlementView({ game }: { game: CashGame }) {
       <FormMessage message={mark.error?.message ?? reopen.error?.message} />
       <DeleteGameButton game={game} />
     </Screen>
-  );
-}
-
-function TransferCard({
-  settlement,
-  fromName,
-  toName,
-  canMarkPaid,
-  canMarkReceived,
-  isPayer,
-  onPix,
-  onMark,
-  busy,
-}: {
-  settlement: Settlement;
-  fromName: string;
-  toName: string;
-  canMarkPaid: boolean;
-  canMarkReceived: boolean;
-  isPayer: boolean;
-  onPix: () => void;
-  onMark: (field: 'paid' | 'received', value: boolean) => void;
-  busy: boolean;
-}) {
-  const paid = !!settlement.paidAt;
-  const received = !!settlement.receivedAt;
-  return (
-    <Card>
-      <View style={styles.line}>
-        <AppText variant="label" style={styles.flex}>
-          {fromName} → {toName}
-        </AppText>
-        <AppText variant="number" style={styles.gold}>
-          {formatBRL(settlement.amountCents)}
-        </AppText>
-      </View>
-      <View style={styles.badges}>
-        <Badge on={paid} label={paid ? 'Pago' : 'Não pago'} />
-        <Badge on={received} label={received ? 'Recebido' : 'Não recebido'} />
-      </View>
-      {!received ? <Button title={isPayer ? 'Pagar com Pix' : 'Ver Pix'} variant="secondary" onPress={onPix} /> : null}
-      <View style={styles.actions}>
-        {canMarkPaid ? (
-          <View style={styles.flex}>
-            <Button
-              title={paid ? 'Desmarcar pago' : 'Paguei'}
-              variant={paid ? 'ghost' : 'primary'}
-              compact
-              onPress={() => onMark('paid', !paid)}
-              disabled={busy}
-            />
-          </View>
-        ) : null}
-        {canMarkReceived ? (
-          <View style={styles.flex}>
-            <Button
-              title={received ? 'Desmarcar recebido' : 'Recebi'}
-              variant={received ? 'ghost' : 'primary'}
-              compact
-              onPress={() => onMark('received', !received)}
-              disabled={busy}
-            />
-          </View>
-        ) : null}
-      </View>
-    </Card>
-  );
-}
-
-function Badge({ on, label }: { on: boolean; label: string }) {
-  return (
-    <View style={[styles.badge, on && styles.badgeOn]}>
-      <AppText variant="caption" style={on ? styles.win : undefined}>
-        {on ? '✓ ' : ''}
-        {label}
-      </AppText>
-    </View>
   );
 }
 

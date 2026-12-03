@@ -18,3 +18,4 @@ export { SegmentedControl } from './SegmentedControl';
 export { ServerStatusBadge } from './ServerStatusBadge';
 export { ShotClockDisplay } from './ShotClockDisplay';
 export { TextField } from './TextField';
+export { Badge, TransferCard } from './TransferCard';
