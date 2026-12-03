@@ -198,6 +198,8 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
   - [x] 5a — Gerador da estrutura (stack, níveis, intervalo a cada X horas, color up, premiação, relógio da jogada, salvar no grupo); testada no iPhone em 25/11
   - [x] 5b — Mesas (sorteio, dealer, Começar torneio, Rebuy e Caiu, balanceamento, desfazer mesa, mesa final); testada no iPhone em 26/11
   - [x] 5c — Torneio ao vivo (relógio dos níveis, add-on, atrasado, premiação ao vivo, alertas, relógio da jogada em tempo real, troca de mesa); testada com dois celulares em 03/12
+  - [ ] 5c+ — Contagem de fichas e ranking (do roteiro, decidido em 26/11): feita antes da 5d; opcional, ligada ou
+    desligada na estrutura do torneio (03/12)
   - [ ] 5d — Resultado
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
