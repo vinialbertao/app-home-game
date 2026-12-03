@@ -1,7 +1,7 @@
 # Mesa Final HG — regras do projeto
 
-App de home game de poker (cash e torneio) para grupos de amigos. Nome provisório: **Mesa Final HG**
-(subtítulo na loja: "Home game de poker com amigos").
+App de home game de poker (cash e torneio) para grupos de amigos. Nome: **Mesa Final** (decidido em 03/12; o app
+ainda mostra "Mesa Final HG", que é trocado na etapa "Lapidar o visual"). Subtítulo na loja: "Home game de poker com amigos".
 
 - Roteiro da versão 1 (fases e critérios de "pronto"): https://claude.ai/artifact/EZtjoTUJSrJ9RAfZi2A5Y8
 - Fluxo das telas (Whiteboard): https://claude.ai/artifact/EvvTRqGefdf1BFhYe3UqNG
@@ -188,6 +188,7 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
   - [x] 5b — Mesas (sorteio, dealer, Começar torneio, Rebuy e Caiu, balanceamento, desfazer mesa, mesa final); testada no iPhone em 26/11
   - [ ] 5c — Torneio ao vivo
   - [ ] 5d — Resultado
+- [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
 - [ ] Fase 7 — Testes e distribuição
 - [ ] Fase 8 — Torneio de teste com os amigos
@@ -256,5 +257,9 @@ Decisões tomadas:
   host escolhe alguém da lista do grupo ou digita um nome novo (entra na lista do grupo); o app senta na mesa com
   menos gente e cobra o buy-in normal. A 5c sai em duas partes: 5c-1 (relógio dos níveis, add-on, atrasado,
   premiação ao vivo, alertas) e 5c-2 (relógio da jogada em tempo real) (03/12).
-Decisões em aberto: data do torneio de teste, nome definitivo.
+- Nome do app: **Mesa Final** (03/12).
+- Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
+  criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",
+  ícone e splash, e acabamento das telas pelo `src/theme` e pelos componentes (03/12).
+Decisões em aberto: data do torneio de teste.
 Ícone e splash ainda são os do template do Expo.
