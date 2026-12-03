@@ -240,5 +240,11 @@ Decisões tomadas:
   botão "Começar torneio" (exige dealer em todas as mesas além da 1). Antes disso não há "Caiu" nem rebuy; depois,
   "Sortear de novo" some. Ao lado do "Caiu" há o botão "Rebuy", para quem quer rebuy sem ter caído (com
   confirmação; só no período de rebuy e dentro do máximo por pessoa) (26/11).
+- Torneio ao vivo (5c): quando o tempo do nível acaba, o app passa sozinho para o próximo, avisando. Add-on só no
+  intervalo do add-on, um por pessoa (host ou dealer da mesa registram). A voz ("Blinds subindo para…") sai só no
+  celular do host; cada um pode ligar ou desligar a voz no próprio celular. Atrasado (só com o rebuy aberto): o
+  host escolhe alguém da lista do grupo ou digita um nome novo (entra na lista do grupo); o app senta na mesa com
+  menos gente e cobra o buy-in normal. A 5c sai em duas partes: 5c-1 (relógio dos níveis, add-on, atrasado,
+  premiação ao vivo, alertas) e 5c-2 (relógio da jogada em tempo real) (03/12).
 Decisões em aberto: data do torneio de teste, nome definitivo.
 Ícone e splash ainda são os do template do Expo.
