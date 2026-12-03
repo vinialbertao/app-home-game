@@ -1,3 +1,4 @@
+import { checkChipCount, DEFAULT_CHIP_COUNT, type ChipCountSettings } from './chipCount';
 import type { Cents } from './money';
 import { defaultPrizePercents, defaultPrizePlaces } from './prizes';
 import {
@@ -42,6 +43,8 @@ export type TournamentSettings = {
   /** Intervalo a cada quantos minutos de jogo (null = sem intervalo) e quanto dura. Estruturas antigas não têm. */
   breaks?: BreakSettings;
   shotClock: ShotClockSettings;
+  /** Contagem de fichas e ranking (5c+). Estruturas antigas não têm (= desligada). */
+  chipCount?: ChipCountSettings;
   prizePercents: number[];
 };
 
@@ -169,6 +172,8 @@ export function checkSettings(settings: TournamentSettings, levelCount: number):
   if (settings.addon.enabled && (settings.addon.cents <= 0 || settings.addon.chips <= 0)) {
     problems.push('Digite o valor e as fichas do add-on.');
   }
+  const chipProblem = checkChipCount(settings.chipCount);
+  if (chipProblem) problems.push(chipProblem);
   const clock = settings.shotClock;
   if (clock.enabled) {
     if (clock.preflopSeconds < 5 || clock.postflopSeconds < 5)
@@ -208,6 +213,7 @@ export function draftFromGenerated(
       targetMinutes: input.targetMinutes,
       breaks: input.breaks ?? { ...DEFAULT_BREAKS },
       shotClock: { ...DEFAULT_SHOT_CLOCK },
+      chipCount: { ...DEFAULT_CHIP_COUNT },
       prizePercents: defaultPrizes(input.players),
     },
   };

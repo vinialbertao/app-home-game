@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import {
@@ -11,12 +11,26 @@ import {
   GameDeleted,
   LevelClock,
   LoadingState,
+  ChipCountCard,
   PrizeEditor,
+  RankingCard,
   Screen,
   ShotClockDisplay,
   useRememberGroup,
 } from '@/components';
 import { speak, useKeepScreenOn, useNow, useOnChange, useVoiceSetting, vibrate } from '@/hooks/tournamentAlerts';
+import {
+  averageStack,
+  checkCount,
+  chipRound,
+  currentBigBlind,
+  DEFAULT_CHIP_COUNT,
+  estimateStacks,
+  formatStack,
+  playedLevelNumber,
+  rankStacks,
+  totalChips,
+} from '@/lib/chipCount';
 import { clockState, isAddonBreak, levelAnnouncement } from '@/lib/clock';
 import { formatBRL } from '@/lib/money';
 import { checkPrizePercents, prizeAmounts } from '@/lib/prizes';
@@ -36,6 +50,7 @@ import { canRebuyMore, rebuyOpen } from '@/lib/tournament';
 import { useServerOffset, useShotClocks, useTimeBank } from '@/services/shotClock';
 import {
   spentCents,
+  toChipPlayers,
   useBeginTournament,
   useClockControl,
   useRegisterAddon,
@@ -43,7 +58,9 @@ import {
   toSeatedTables,
   usePlayerBusted,
   useSetSeating,
+  useSyncChipRound,
   useTournament,
+  useUpdateChipCountSettings,
   useUndoElimination,
   type TournamentGame,
   type TournamentPlayer,
@@ -85,6 +102,9 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   const shotClocks = useShotClocks(game.id);
   const timeBank = useTimeBank(game.id);
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
+  const syncChips = useSyncChipRound(game);
+  const chipSettingsMutation = useUpdateChipCountSettings(game);
+  const [editingChipCount, setEditingChipCount] = useState(false);
 
   const byId = new Map(game.players.map((p) => [p.id, p]));
   const nameOf = (id: string | null) => (id ? (byId.get(id)?.name ?? 'Jogador') : '');
@@ -153,6 +173,43 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   });
 
   useKeepScreenOn(game.status === 'live' && (game.isHost || iAmDealer));
+
+  // Contagem de fichas e ranking (5c+).
+  const chipSettings = game.settings.chipCount ?? DEFAULT_CHIP_COUNT;
+  const chipOn = chipSettings.enabled;
+  const position = state?.position ?? game.currentLevel;
+  const bigBlind = currentBigBlind(game.levels, position);
+  const chipsInPlay = totalChips(game.players.flatMap((p) => p.buyins));
+  const average = averageStack(chipsInPlay, alive.length);
+  const roundOpen = chipOn && game.chipRound > 0;
+  const ranking = chipOn
+    ? rankStacks(estimateStacks(toChipPlayers(alive), roundOpen ? game.chipRoundStartedAt : null))
+    : [];
+  const countCheck = game.isHost && roundOpen ? checkCount(ranking, chipsInPlay) : null;
+  const myStack = ranking.find((r) => r.id === game.myGamePlayerId);
+  const mustCount = roundOpen && game.status === 'live' && myStack !== undefined && myStack.status !== 'fresh';
+
+  // O celular do host abre a rodada de contagem quando o nível chega nela.
+  const wantedRound = game.status === 'live' ? chipRound(chipSettings, playedLevelNumber(game.levels, position)) : 0;
+  const { mutate: syncChipRound, isPending: chipRoundBusy } = syncChips;
+  // Última rodada que este celular gravou: não grava de novo enquanto a tela ainda não atualizou.
+  const syncedRound = useRef<number | null>(null);
+  const isLive = game.status === 'live';
+  useEffect(() => {
+    if (!game.isHost || !isLive || chipRoundBusy || wantedRound === game.chipRound) return;
+    if (syncedRound.current === wantedRound) return;
+    syncedRound.current = wantedRound;
+    syncChipRound(wantedRound, {
+      onError: () => {
+        syncedRound.current = null;
+      },
+    });
+  }, [game.isHost, isLive, game.chipRound, wantedRound, chipRoundBusy, syncChipRound]);
+  useOnChange(game.chipRound, (round, previous) => {
+    if (round <= previous || !chipOn) return;
+    vibrate('warning');
+    if (voiceOn) speak('Hora de contar as fichas.');
+  });
 
   // Sorteios das sugestões com semente fixa para o estado atual: não mudam a cada atualização da tela.
   const seed = alive.length * 97 + tables.length * 13 + out.length;
@@ -390,6 +447,16 @@ function TournamentTables({ game }: { game: TournamentGame }) {
     );
   }
 
+  function openChipCount(gamePlayerId: string) {
+    router.push({ pathname: '/games/[gameId]/chips/[gamePlayerId]', params: { gameId: game.id, gamePlayerId } });
+  }
+
+  /** Host ou dealer da mesa do jogador: pode lançar a contagem dele. */
+  function canLaunchFor(gamePlayerId: string): boolean {
+    const table = tables.find((t) => t.seats.some((s) => s.playerId === gamePlayerId));
+    return game.status === 'live' && (game.isHost || (!!table && iControl(table)));
+  }
+
   const me = game.myGamePlayerId ? byId.get(game.myGamePlayerId) : undefined;
   const myTable = me ? tables.find((t) => t.seats.some((s) => s.playerId === me.id)) : undefined;
   const mySeat = myTable?.seats.find((s) => s.playerId === me?.id)?.seat;
@@ -436,6 +503,14 @@ function TournamentTables({ game }: { game: TournamentGame }) {
           compact
           onPress={() => setVoiceOn(!voiceOn)}
         />
+      ) : null}
+
+      {mustCount && me ? (
+        <Card style={styles.myTurn}>
+          <AppText variant="heading">Hora de contar suas fichas</AppText>
+          <AppText variant="caption">Entre uma mão e outra. O jogo não para.</AppText>
+          <Button title="Contar minhas fichas" onPress={() => openChipCount(me.id)} />
+        </Card>
       ) : null}
 
       {/* Meu resumo */}
@@ -604,6 +679,46 @@ function TournamentTables({ game }: { game: TournamentGame }) {
             Mesas sorteadas. Esperando o host começar o torneio.
           </AppText>
         )
+      ) : null}
+
+      {game.status !== 'setup' ? (
+        <RankingCard
+          enabled={chipOn}
+          average={formatStack(average, bigBlind)}
+          alive={alive.length}
+          rows={ranking.map((r) => ({
+            id: r.id,
+            name: r.name,
+            stack: formatStack(r.chips, bigBlind),
+            status: r.status,
+            isMe: r.id === game.myGamePlayerId,
+            canLaunch: r.id !== game.myGamePlayerId && canLaunchFor(r.id),
+          }))}
+          check={countCheck}
+          roundOpen={roundOpen}
+          onLaunch={openChipCount}
+          footer={
+            game.isHost && game.status === 'live' ? (
+              editingChipCount ? (
+                <>
+                  <ChipCountCard
+                    value={chipSettings}
+                    busy={chipSettingsMutation.isPending}
+                    onChange={(value) => chipSettingsMutation.mutate(value, { onError: fail })}
+                  />
+                  <Button title="Fechar" variant="ghost" compact onPress={() => setEditingChipCount(false)} />
+                </>
+              ) : (
+                <Button
+                  title={chipOn ? 'Mudar a contagem de fichas' : 'Ligar a contagem de fichas'}
+                  variant="secondary"
+                  compact
+                  onPress={() => setEditingChipCount(true)}
+                />
+              )
+            ) : null
+          }
+        />
       ) : null}
 
       {/* Quem já caiu */}

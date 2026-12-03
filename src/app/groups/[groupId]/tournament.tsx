@@ -6,6 +6,7 @@ import {
   AppText,
   Button,
   Card,
+  ChipCountCard,
   EmptyState,
   FormMessage,
   LoadingState,
@@ -17,6 +18,7 @@ import {
   TextField,
 } from '@/components';
 import { formatChipValue } from '@/lib/kit';
+import { DEFAULT_CHIP_COUNT } from '@/lib/chipCount';
 import { formatBRL, type Cents } from '@/lib/money';
 import { checkPrizePercents } from '@/lib/prizes';
 import {
@@ -653,6 +655,12 @@ function DraftEditor({
         percents={settings.prizePercents}
         pool={pool}
         onChange={(prizePercents) => setSettings({ prizePercents })}
+      />
+
+      {/* Contagem de fichas (5c+) */}
+      <ChipCountCard
+        value={settings.chipCount ?? DEFAULT_CHIP_COUNT}
+        onChange={(chipCount) => setSettings({ chipCount })}
       />
 
       {/* Relógio da jogada */}

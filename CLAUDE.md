@@ -48,6 +48,7 @@ src/app/            telas (Expo Router: cada arquivo é uma rota)
   games/[gameId]/tournament.tsx    Torneio em jogo: relógio dos níveis, mesas, dealer, Rebuy/Caiu/Add-on, balanceamento,
                                    mesa final, premiação ao vivo, voz e vibração
   games/[gameId]/late-player.tsx   Quem chegou atrasado (da lista do grupo ou nome novo)
+  games/[gameId]/chips/[gamePlayerId].tsx  Contagem de fichas do torneio (por cor ou total), do jogador ou lançada por outro
   games/[gameId]/table/[tableNumber].tsx  Relógio da jogada da mesa (host e dealer): vez, Saiu o flop, Nova mão, time bank
   profile.tsx       Meus dados (foto, nome, ID, Pix, histórico)
 src/components/     componentes visuais reutilizáveis (importe de '@/components')
@@ -152,6 +153,16 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   segundos e time banks somados), só leitura para o grupo; grava só por `shot_clock_set(mesa, jogador | null, rua)`
   (host ou dealer da mesa, `private.controls_table`) e `use_time_bank(jogador)` (o próprio jogador, o dealer ou o
   host; até `shotClock.timeBanks`, conta em `game_players.time_banks_used`). Lógica em `src/lib/shotClock.ts`.
+- Contagem de fichas (5c+): `settings.chipCount` (`enabled`, `everyLevels`; estruturas antigas sem = desligada).
+  `games.chip_round` / `chip_round_started_at` = rodada aberta (0 = nenhuma); o celular do host abre a rodada quando o
+  nível chega nela (`useSyncChipRound`, rodada = (nível jogado − 1) ÷ X). Tabela `chip_stacks` (última contagem de
+  cada jogador, com `by_color` opcional), só leitura para o grupo; grava só por `report_chips(jogador, fichas, cores)`
+  (o próprio jogador, o dealer da mesa dele ou o host; só `live`, contagem ligada e jogador vivo). Contagem antes do
+  começo da rodada = desatualizada. Ranking, estimativa (última contagem + rebuys/add-on depois dela; quem nunca
+  contou = tudo o que recebeu), stack médio, BB e conferência em `src/lib/chipCount.ts`.
+- Funções com checagem de permissão: sempre `if not coalesce(..., false)`. Uma comparação com nulo (jogador sem
+  conta, `host_id` nulo) dá nulo, e `if not (nulo)` deixa passar (corrigido em `report_chips`, `player_busted` e
+  `register_addon` em 03/12).
 - O projeto do Supabase é do plano grátis: depois de 7 dias sem uso ele pausa sozinho e o app não conecta. Para
   voltar: painel do Supabase → projeto → "Restore project" (ou pedir ao Claude, que restaura pelo MCP).
   Depois da restauração de 03/12 o Supabase passou a recusar a chave `sb_publishable_...` ("invalid API key"),
@@ -199,7 +210,7 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
   - [x] 5b — Mesas (sorteio, dealer, Começar torneio, Rebuy e Caiu, balanceamento, desfazer mesa, mesa final); testada no iPhone em 26/11
   - [x] 5c — Torneio ao vivo (relógio dos níveis, add-on, atrasado, premiação ao vivo, alertas, relógio da jogada em tempo real, troca de mesa); testada com dois celulares em 03/12
   - [ ] 5c+ — Contagem de fichas e ranking (do roteiro, decidido em 26/11): feita antes da 5d; opcional, ligada ou
-    desligada na estrutura do torneio (03/12)
+    desligada na estrutura do torneio (03/12). Construída em 03/12; falta testar no iPhone
   - [ ] 5d — Resultado
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
@@ -286,6 +297,11 @@ Decisões tomadas:
     mesa 1, nem para o dealer de uma mesa (troca o dealer antes).
   - Jogo excluído: na próxima atualização (3 a 5 s), quem estava na tela vê "Este jogo/torneio foi excluído" e volta
     para o grupo (`GameDeleted`).
+- Contagem de fichas (5c+, 03/12): opcional na estrutura, vem desligada; ligada, "contar a cada X níveis" (− e +,
+  padrão 2). O host liga, desliga ou muda no meio do torneio. Na subida de blind da rodada, o celular de cada um
+  vibra e aparece "Hora de contar suas fichas" (por cor ou total, como no cash). O host e o dealer da mesa lançam
+  por quem não tem o app. Ranking do chip leader ao último com "15.000 (30 BB)", stack médio sempre visível,
+  "desatualizado" para quem não contou na rodada, e conferência com o total de fichas só para o host (o app só avisa).
 - Nome do app: **Mesa Final** (03/12).
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",

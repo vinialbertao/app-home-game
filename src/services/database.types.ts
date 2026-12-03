@@ -235,6 +235,56 @@ export type Database = {
           },
         ]
       }
+      chip_stacks: {
+        Row: {
+          by_color: Json | null
+          chips: number
+          counted_at: string
+          counted_by: string | null
+          game_id: string
+          game_player_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          by_color?: Json | null
+          chips: number
+          counted_at?: string
+          counted_by?: string | null
+          game_id: string
+          game_player_id: string
+        }
+        Update: {
+          by_color?: Json | null
+          chips?: number
+          counted_at?: string
+          counted_by?: string | null
+          game_id?: string
+          game_player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chip_stacks_counted_by_fkey"
+            columns: ["counted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chip_stacks_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chip_stacks_game_player_id_game_id_fkey"
+            columns: ["game_player_id", "game_id"]
+            isOneToOne: false
+            referencedRelation: "game_players"
+            referencedColumns: ["id", "game_id"]
+          },
+        ]
+      }
       eliminations: {
         Row: {
           created_at: string
@@ -324,6 +374,8 @@ export type Database = {
       }
       games: {
         Row: {
+          chip_round: number
+          chip_round_started_at: string | null
           created_at: string
           current_level: number | null
           finished_at: string | null
@@ -342,6 +394,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          chip_round?: number
+          chip_round_started_at?: string | null
           created_at?: string
           current_level?: number | null
           finished_at?: string | null
@@ -360,6 +414,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          chip_round?: number
+          chip_round_started_at?: string | null
           created_at?: string
           current_level?: number | null
           finished_at?: string | null
@@ -888,6 +944,10 @@ export type Database = {
         Returns: string
       }
       undo_elimination: { Args: { p_game_player_id: string }; Returns: undefined }
+      report_chips: {
+        Args: { p_by_color?: Json; p_chips: number; p_game_player_id: string }
+        Returns: undefined
+      }
       restore_player: { Args: { p_player_id: string }; Returns: undefined }
       save_cash_settlement: {
         Args: { p_game_id: string; p_transfers: Json }

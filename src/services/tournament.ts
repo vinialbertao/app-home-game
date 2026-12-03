@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
+import type { ChipCountSettings, ChipPlayer } from '@/lib/chipCount';
 import type { Cents } from '@/lib/money';
 import { drawSeats, seatAt, type SeatedTable } from '@/lib/seating';
 import type { StructureLevel } from '@/lib/structure';
@@ -21,7 +22,10 @@ export type TournamentPlayer = {
   playerId: string;
   name: string;
   profileId: string | null;
-  buyins: BuyinEntry[];
+  /** Buy-in, rebuys e add-on, com as fichas de cada um. */
+  buyins: (BuyinEntry & { chips: number })[];
+  /** Última contagem de fichas (5c+), ou null se nunca contou. */
+  chipCount: { chips: number; countedAt: string } | null;
   /** Posição final de quem já caiu (14º, 13º...), ou null se ainda está no torneio. */
   eliminatedPosition: number | null;
   timeBanksUsed: number;
@@ -47,6 +51,9 @@ export type TournamentGame = {
   currentLevel: number | null;
   levelStartedAt: string | null;
   pausedAt: string | null;
+  /** Rodada de contagem de fichas aberta (0 = nenhuma) e quando começou. */
+  chipRound: number;
+  chipRoundStartedAt: string | null;
   players: TournamentPlayer[];
   /** Só as mesas em jogo, em ordem. */
   tables: TournamentTable[];
@@ -57,7 +64,9 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
   const supabase = getSupabase();
   const { data: game, error } = await supabase
     .from('games')
-    .select('id, group_id, type, status, host_id, settings, structure_id, current_level, level_started_at, paused_at')
+    .select(
+      'id, group_id, type, status, host_id, settings, structure_id, current_level, level_started_at, paused_at, chip_round, chip_round_started_at',
+    )
     .eq('id', gameId)
     .maybeSingle();
   if (error) throw new Error('Não foi possível abrir o torneio.');
@@ -66,7 +75,7 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
     return null;
   }
 
-  const [levels, players, buyins, eliminations, tables, seats] = await Promise.all([
+  const [levels, players, buyins, eliminations, tables, seats, stacks] = await Promise.all([
     supabase
       .from('levels')
       .select('position, is_break, small_blind, big_blind, ante, duration_minutes, color_up')
@@ -78,7 +87,7 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
       .order('created_at'),
     supabase
       .from('buyins')
-      .select('id, game_player_id, kind, amount_cents, created_at')
+      .select('id, game_player_id, kind, amount_cents, chips, created_at')
       .eq('game_id', gameId)
       .order('created_at'),
     supabase.from('eliminations').select('game_player_id, position').eq('game_id', gameId),
@@ -89,8 +98,9 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
       .eq('active', true)
       .order('number'),
     supabase.from('seats').select('table_id, seat_number, game_player_id').eq('game_id', gameId),
+    supabase.from('chip_stacks').select('game_player_id, chips, counted_at').eq('game_id', gameId),
   ]);
-  for (const result of [levels, players, buyins, eliminations, tables, seats]) {
+  for (const result of [levels, players, buyins, eliminations, tables, seats, stacks]) {
     if (result.error) throw new Error('Não foi possível carregar o torneio.');
   }
 
@@ -106,8 +116,13 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
         id: b.id,
         kind: b.kind as BuyinEntry['kind'],
         amountCents: b.amount_cents,
+        chips: b.chips ?? 0,
         createdAt: b.created_at,
       })),
+    chipCount: (() => {
+      const stack = stacks.data!.find((c) => c.game_player_id === gp.id);
+      return stack ? { chips: stack.chips, countedAt: stack.counted_at } : null;
+    })(),
     eliminatedPosition: eliminations.data!.find((e) => e.game_player_id === gp.id)?.position ?? null,
     timeBanksUsed: gp.time_banks_used,
   }));
@@ -124,6 +139,8 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
     currentLevel: game.current_level,
     levelStartedAt: game.level_started_at,
     pausedAt: game.paused_at,
+    chipRound: game.chip_round,
+    chipRoundStartedAt: game.chip_round_started_at,
     players: list,
     tables: tables.data!.map((t) => ({
       id: t.id,
@@ -278,6 +295,16 @@ export function useUndoElimination(game: { id: string; groupId: string }) {
   });
 }
 
+/** Jogadores no formato de `src/lib/chipCount` (fichas que entraram + última contagem). */
+export function toChipPlayers(players: TournamentPlayer[]): ChipPlayer[] {
+  return players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    entries: p.buyins.map((b) => ({ chips: b.chips, createdAt: b.createdAt })),
+    count: p.chipCount,
+  }));
+}
+
 /** Quanto o jogador já gastou no torneio (buy-in + rebuys + add-on): é o que ele deve ao host. */
 export function spentCents(player: Pick<TournamentPlayer, 'buyins'>): Cents {
   return player.buyins.reduce((sum, b) => sum + b.amountCents, 0);
@@ -399,6 +426,63 @@ export function useUpdatePrizePercents(game: TournamentGame) {
       const settings = { ...game.settings, prizePercents } as unknown as Json;
       const { data, error } = await getSupabase().from('games').update({ settings }).eq('id', game.id).select('id');
       if (error || !data?.length) throw new Error('Só o host muda a premiação.');
+    },
+    onSuccess: () => invalidate(game),
+  });
+}
+
+/** Lança a contagem de fichas de um jogador (ele mesmo, o dealer da mesa dele ou o host). */
+export function useReportChips(game: { id: string; groupId: string }) {
+  return useMutation({
+    mutationFn: async ({
+      gamePlayerId,
+      chips,
+      byColor,
+    }: {
+      gamePlayerId: string;
+      chips: number;
+      byColor: { color: string; value: number; count: number }[] | null;
+    }) => {
+      const { error } = await getSupabase().rpc('report_chips', {
+        p_game_player_id: gamePlayerId,
+        p_chips: chips,
+        ...(byColor ? { p_by_color: byColor as unknown as Json } : {}),
+      });
+      if (error) {
+        if (error.message.includes('desligada')) throw new Error('A contagem de fichas está desligada.');
+        if (error.message.includes('já caiu')) throw new Error('Esse jogador já caiu.');
+        if (error.message.includes('inválida')) throw new Error('Confira a quantidade de fichas.');
+        throw new Error('Só o próprio jogador, o dealer da mesa dele ou o host lança a contagem.');
+      }
+    },
+    onSuccess: () => invalidate(game),
+  });
+}
+
+/**
+ * Celular do host: abre (ou fecha) a rodada de contagem quando o nível chega nela. Os outros celulares só leem.
+ * started = agora; rodada 0 = nenhuma aberta.
+ */
+export function useSyncChipRound(game: { id: string; groupId: string }) {
+  return useMutation({
+    mutationFn: async (round: number) => {
+      const { error } = await getSupabase()
+        .from('games')
+        .update({ chip_round: round, chip_round_started_at: round > 0 ? new Date().toISOString() : null })
+        .eq('id', game.id);
+      if (error) throw new Error('Não foi possível abrir a contagem de fichas.');
+    },
+    onSuccess: () => invalidate(game),
+  });
+}
+
+/** Host liga, desliga ou muda "contar a cada X níveis" no meio do torneio. */
+export function useUpdateChipCountSettings(game: TournamentGame) {
+  return useMutation({
+    mutationFn: async (chipCount: ChipCountSettings) => {
+      const settings = { ...game.settings, chipCount } as unknown as Json;
+      const { data, error } = await getSupabase().from('games').update({ settings }).eq('id', game.id).select('id');
+      if (error || !data?.length) throw new Error('Só o host muda a contagem de fichas.');
     },
     onSuccess: () => invalidate(game),
   });

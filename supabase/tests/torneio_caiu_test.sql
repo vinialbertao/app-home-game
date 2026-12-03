@@ -1,6 +1,7 @@
 -- Teste: botão "Caiu" (player_busted). Dealer registra rebuy só na mesa dele; limite por pessoa;
 -- jogador comum não registra; depois do intervalo do add-on, rebuy fecha e só elimina.
--- Resultado esperado: erro "TESTES_OK: 5 verificações" (tudo é desfeito no fim).
+-- Jogo sem host (conta do host apagada): ninguém registra.
+-- Resultado esperado: erro "TESTES_OK: 6 verificações" (tudo é desfeito no fim).
 do $$
 declare a uuid := gen_random_uuid(); d uuid := gen_random_uuid(); x uuid := gen_random_uuid(); g uuid; inv text; kit uuid; game uuid;
   p uuid[] := '{}'; gp uuid[]; pid uuid; i int; r jsonb; checks int := 0;
@@ -53,6 +54,13 @@ begin
   exception when check_violation then null; end;
   r := public.player_busted(gp[4], false);
   if r->>'result' <> 'eliminated' or (r->>'position')::int <> 5 then raise exception 'FALHA eliminar %', r; end if;
+  checks := checks + 1;
+  perform set_config('role', 'postgres', true);
+  update public.games set host_id = null where id = game;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', x, 'role', 'authenticated')::text, true);
+  begin perform public.player_busted(gp[1], false); raise exception 'FALHA jogo sem host';
+  exception when insufficient_privilege then null; end;
   checks := checks + 1;
   raise exception 'TESTES_OK: % verificações', checks;
 end $$;
