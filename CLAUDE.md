@@ -146,6 +146,9 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   `add_late_player(game, player_id | name)` (só o host, só com `rebuy_open`; nome novo entra na lista do grupo).
 - O projeto do Supabase é do plano grátis: depois de 7 dias sem uso ele pausa sozinho e o app não conecta. Para
   voltar: painel do Supabase → projeto → "Restore project" (ou pedir ao Claude, que restaura pelo MCP).
+  Depois da restauração de 03/12 o Supabase passou a recusar a chave `sb_publishable_...` ("invalid API key"),
+  e o `.env` do dono está usando a chave pública "anon" antiga (JWT), que faz o mesmo papel. Conferir mais tarde
+  se a `sb_publishable_...` voltou a funcionar e devolvê-la ao `.env`.
 - Status do cash: `live` (mesa) → `counting` (contagem/conferência) → `finished` (acerto salvo).
 - Blinds dos níveis são em fichas, não em reais. Dinheiro no banco é sempre `bigint` em centavos (`*_cents`).
 
