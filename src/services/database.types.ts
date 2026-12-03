@@ -285,6 +285,7 @@ export type Database = {
           game_id: string
           id: string
           player_id: string
+          time_banks_used: number
         }
         Insert: {
           counted_cents?: number | null
@@ -293,6 +294,7 @@ export type Database = {
           game_id: string
           id?: string
           player_id: string
+          time_banks_used?: number
         }
         Update: {
           counted_cents?: number | null
@@ -301,6 +303,7 @@ export type Database = {
           game_id?: string
           id?: string
           player_id?: string
+          time_banks_used?: number
         }
         Relationships: [
           {
@@ -718,6 +721,39 @@ export type Database = {
           },
         ]
       }
+      shot_clocks: {
+        Row: {
+          base_seconds: number
+          extra_seconds: number
+          game_id: string
+          game_player_id: string | null
+          started_at: string | null
+          street: string
+          table_id: string
+          updated_at: string
+        }
+        Insert: {
+          base_seconds?: number
+          extra_seconds?: number
+          game_id: string
+          game_player_id?: string | null
+          started_at?: string | null
+          street?: string
+          table_id: string
+          updated_at?: string
+        }
+        Update: {
+          base_seconds?: number
+          extra_seconds?: number
+          game_id?: string
+          game_player_id?: string | null
+          started_at?: string | null
+          street?: string
+          table_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       structures: {
         Row: {
           created_at: string
@@ -833,6 +869,12 @@ export type Database = {
       eliminate_player: { Args: { p_game_player_id: string }; Returns: number }
       register_addon: { Args: { p_game_player_id: string }; Returns: undefined }
       player_busted: { Args: { p_game_player_id: string; p_rebuy: boolean }; Returns: Json }
+      server_time: { Args: never; Returns: string }
+      shot_clock_set: {
+        Args: { p_game_player_id: string | null; p_street?: string; p_table_id: string }
+        Returns: undefined
+      }
+      use_time_bank: { Args: { p_game_player_id: string }; Returns: number }
       set_seating: { Args: { p_game_id: string; p_tables: Json }; Returns: undefined }
       start_tournament: {
         Args: {

@@ -13,4 +13,5 @@ export { PrizeEditor } from './PrizeEditor';
 export { Screen } from './Screen';
 export { SegmentedControl } from './SegmentedControl';
 export { ServerStatusBadge } from './ServerStatusBadge';
+export { ShotClockDisplay } from './ShotClockDisplay';
 export { TextField } from './TextField';

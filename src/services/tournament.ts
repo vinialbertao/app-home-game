@@ -24,6 +24,7 @@ export type TournamentPlayer = {
   buyins: BuyinEntry[];
   /** Posição final de quem já caiu (14º, 13º...), ou null se ainda está no torneio. */
   eliminatedPosition: number | null;
+  timeBanksUsed: number;
 };
 
 export type TournamentTable = {
@@ -67,7 +68,7 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
       .eq('structure_id', game.structure_id ?? ''),
     supabase
       .from('game_players')
-      .select('id, player_id, players(name, profile_id)')
+      .select('id, player_id, time_banks_used, players(name, profile_id)')
       .eq('game_id', gameId)
       .order('created_at'),
     supabase
@@ -103,6 +104,7 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
         createdAt: b.created_at,
       })),
     eliminatedPosition: eliminations.data!.find((e) => e.game_player_id === gp.id)?.position ?? null,
+    timeBanksUsed: gp.time_banks_used,
   }));
 
   return {

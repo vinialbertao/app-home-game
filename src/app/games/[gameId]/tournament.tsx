@@ -12,11 +12,13 @@ import {
   LoadingState,
   PrizeEditor,
   Screen,
+  ShotClockDisplay,
 } from '@/components';
 import { speak, useKeepScreenOn, useNow, useOnChange, useVoiceSetting, vibrate } from '@/hooks/tournamentAlerts';
 import { clockState, isAddonBreak, levelAnnouncement } from '@/lib/clock';
 import { formatBRL } from '@/lib/money';
 import { checkPrizePercents, prizeAmounts } from '@/lib/prizes';
+import { shotClockOn, shotRemainingMs, shotSeconds } from '@/lib/shotClock';
 import {
   applyMoves,
   drawFinalTable,
@@ -28,6 +30,7 @@ import {
   type SeatedTable,
 } from '@/lib/seating';
 import { canRebuyMore, rebuyOpen } from '@/lib/tournament';
+import { useServerOffset, useShotClocks, useTimeBank } from '@/services/shotClock';
 import {
   spentCents,
   useBeginTournament,
@@ -72,7 +75,10 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   const prizes = useUpdatePrizePercents(game);
   const [voiceOn, setVoiceOn] = useVoiceSetting(game.isHost);
   const [editingPrizes, setEditingPrizes] = useState<number[] | null>(null);
-  const now = useNow();
+  const offset = useServerOffset();
+  const now = useNow(500) + offset;
+  const shotClocks = useShotClocks(game.id);
+  const timeBank = useTimeBank(game.id);
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
 
   const byId = new Map(game.players.map((p) => [p.id, p]));
@@ -97,6 +103,16 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   const openRebuy = rebuyOpen(game.settings, game.levels, state?.position ?? game.currentLevel);
   const inAddonBreak = isAddonBreak(state);
   const iAmDealer = tables.some((t) => t.dealerId !== null && t.dealerId === game.myGamePlayerId);
+
+  // Relógio da jogada: quando é a minha vez, a tela mostra a contagem e o botão de time bank.
+  const shotOn = state ? shotClockOn(game.settings.shotClock, state.levelNumber) : false;
+  const myClock = shotOn
+    ? shotClocks.data?.find((c) => c.gamePlayerId !== null && c.gamePlayerId === game.myGamePlayerId)
+    : undefined;
+  const myRemaining = shotRemainingMs(myClock, now);
+  useOnChange(myClock?.startedAt ?? null, (startedAt) => {
+    if (startedAt !== null) vibrate('warning');
+  });
 
   // O tempo do nível acabou: o celular do host grava o novo nível (os outros já mostram calculado).
   const { mutate: clockMutate, isPending: clockBusy } = clock;
@@ -323,6 +339,36 @@ function TournamentTables({ game }: { game: TournamentGame }) {
     ]);
   }
 
+  /** Na mesa: de quem é a vez agora (para todos) e o atalho para o relógio (host e dealer da mesa). */
+  function tableShotClock(table: SeatedTable) {
+    const tableId = game.tables.find((t) => t.number === table.number)?.id;
+    const clock = shotClocks.data?.find((c) => c.tableId === tableId);
+    const remaining = shotRemainingMs(clock, now);
+    const controls = iControl(table);
+    if (!controls && remaining === null) return null;
+    const label =
+      remaining === null
+        ? 'Relógio da jogada'
+        : `Vez de ${nameOf(clock?.gamePlayerId ?? null)} · ${remaining > 0 ? `${shotSeconds(remaining)}s` : 'fold'}`;
+    return controls ? (
+      <Button
+        title={`${label} ›`}
+        variant="secondary"
+        compact
+        onPress={() =>
+          router.push({
+            pathname: '/games/[gameId]/table/[tableNumber]',
+            params: { gameId: game.id, tableNumber: String(table.number) },
+          })
+        }
+      />
+    ) : (
+      <AppText variant="label" style={remaining !== null && remaining <= 10_000 ? styles.warning : undefined}>
+        {label}
+      </AppText>
+    );
+  }
+
   const me = game.myGamePlayerId ? byId.get(game.myGamePlayerId) : undefined;
   const myTable = me ? tables.find((t) => t.seats.some((s) => s.playerId === me.id)) : undefined;
   const mySeat = myTable?.seats.find((s) => s.playerId === me?.id)?.seat;
@@ -348,6 +394,19 @@ function TournamentTables({ game }: { game: TournamentGame }) {
               : undefined
           }
         />
+      ) : null}
+      {myClock && myRemaining !== null && me ? (
+        <Card style={styles.myTurn}>
+          <ShotClockDisplay name="você" remainingMs={myRemaining} />
+          {myRemaining > 0 ? (
+            <Button
+              title={`Usar time bank (+${game.settings.shotClock.timeBankSeconds} s) · restam ${Math.max(0, game.settings.shotClock.timeBanks - me.timeBanksUsed)}`}
+              disabled={me.timeBanksUsed >= game.settings.shotClock.timeBanks}
+              loading={timeBank.isPending}
+              onPress={() => timeBank.mutate(me.id, { onError: fail })}
+            />
+          ) : null}
+        </Card>
       ) : null}
       {game.status === 'live' ? (
         <Button
@@ -466,6 +525,7 @@ function TournamentTables({ game }: { game: TournamentGame }) {
                 Dealer: {table.dealerId ? nameOf(table.dealerId) : 'ainda não escolhido'}
               </AppText>
             )}
+            {shotOn ? tableShotClock(table) : null}
             {table.seats.map((seat) => {
               const player = byId.get(seat.playerId);
               if (!player) return null;
@@ -596,6 +656,7 @@ const styles = StyleSheet.create({
   gold: { color: colors.gold },
   warning: { color: colors.warning },
   alertCard: { borderColor: colors.gold },
+  myTurn: { borderColor: colors.primary, gap: spacing.sm },
   dealer: {
     minHeight: minTouchSize,
     justifyContent: 'center',

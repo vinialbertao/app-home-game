@@ -48,6 +48,7 @@ src/app/            telas (Expo Router: cada arquivo é uma rota)
   games/[gameId]/tournament.tsx    Torneio em jogo: relógio dos níveis, mesas, dealer, Rebuy/Caiu/Add-on, balanceamento,
                                    mesa final, premiação ao vivo, voz e vibração
   games/[gameId]/late-player.tsx   Quem chegou atrasado (da lista do grupo ou nome novo)
+  games/[gameId]/table/[tableNumber].tsx  Relógio da jogada da mesa (host e dealer): vez, Saiu o flop, Nova mão, time bank
   profile.tsx       Meus dados (foto, nome, ID, Pix, histórico)
 src/components/     componentes visuais reutilizáveis (importe de '@/components')
 src/hooks/          hooks de aparelho: voz, vibração, tela ligada, relógio da tela (tournamentAlerts.ts)
@@ -90,7 +91,9 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
 - Pix: `src/lib/pix.ts` monta o "copia e cola" (BR Code do Banco Central, CRC16 testado com o exemplo do manual);
   o QR é desenhado com `react-native-qrcode-svg` (preto no branco: `colors.qrForeground/qrBackground`).
 - Atualização sozinha (`refetchInterval`): na contagem, todos a cada 3 s; fora dela, quem não é host a cada 5 s.
-  O tempo real fica para a Fase 6.
+  O tempo real fica para a Fase 6, menos o relógio da jogada (`shot_clocks`), que já usa o tempo real do Supabase
+  (`useShotClocks`; atualiza também a cada 10 s se o tempo real cair). Os relógios somam `useServerOffset` ao "agora"
+  do celular, para todos contarem igual.
 - Jogador que já jogou não é apagado: `useRemovePlayer` deixa inativo para não quebrar o histórico.
 
 ## Regras do banco (Supabase)
@@ -145,6 +148,10 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   `register_addon` (host ou dealer; só no intervalo do add-on = `private.addon_break_position`; um por pessoa) e
   `add_late_player(game, player_id | name | profile_id)` (só o host, só com `rebuy_open`; nome novo entra na lista do
   grupo; `profile_id` = quem entrou pelo convite e ainda não tem nome: cria o nome da conta já ligado a ela).
+- Relógio da jogada: tabela `shot_clocks` (uma linha por mesa: quem tem a vez, antes/depois do flop, quando começou,
+  segundos e time banks somados), só leitura para o grupo; grava só por `shot_clock_set(mesa, jogador | null, rua)`
+  (host ou dealer da mesa, `private.controls_table`) e `use_time_bank(jogador)` (o próprio jogador, o dealer ou o
+  host; até `shotClock.timeBanks`, conta em `game_players.time_banks_used`). Lógica em `src/lib/shotClock.ts`.
 - O projeto do Supabase é do plano grátis: depois de 7 dias sem uso ele pausa sozinho e o app não conecta. Para
   voltar: painel do Supabase → projeto → "Restore project" (ou pedir ao Claude, que restaura pelo MCP).
   Depois da restauração de 03/12 o Supabase passou a recusar a chave `sb_publishable_...` ("invalid API key"),

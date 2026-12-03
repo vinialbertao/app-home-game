@@ -21,6 +21,8 @@ export const queryKeys = {
   structures: (groupId: string) => ['structures', groupId] as const,
   game: (gameId: string) => ['game', gameId] as const,
   tournament: (gameId: string) => ['tournament', gameId] as const,
+  shotClocks: (gameId: string) => ['shotClocks', gameId] as const,
+  serverOffset: ['serverOffset'] as const,
   groupGames: (groupId: string) => ['group-games', groupId] as const,
   groupSettlements: (groupId: string) => ['group-settlements', groupId] as const,
 };
