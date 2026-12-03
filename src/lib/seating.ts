@@ -175,6 +175,58 @@ export function applyMoves(tables: SeatedTable[], moves: Move[]): SeatedTable[] 
     }));
 }
 
+/** As mesas com menos gente, empatadas (o host escolhe entre elas se houver mais de uma). */
+export function smallestTables(tables: SeatedTable[]): number[] {
+  if (tables.length === 0) return [];
+  const least = Math.min(...tables.map((t) => t.seats.length));
+  return tables.filter((t) => t.seats.length === least).map((t) => t.number);
+}
+
+/**
+ * Senta alguém na mesa escolhida (atrasado), no menor lugar livre. Sem mesa escolhida, vai para a com menos
+ * gente. Devolve um erro em português se a mesa não existe ou está cheia.
+ */
+export function seatAt(
+  tables: SeatedTable[],
+  playerId: string,
+  tableNumber: number | null,
+  maxSeats = DEFAULT_MAX_SEATS,
+): { tables: SeatedTable[] } | { error: string } {
+  if (tableNumber === null) return { tables: seatBack(tables, playerId, maxSeats) };
+  const target = tables.find((t) => t.number === tableNumber);
+  if (!target) return { error: `A mesa ${tableNumber} não está em jogo.` };
+  const seat = freeSeat(target, maxSeats);
+  if (seat === null) return { error: `A mesa ${tableNumber} está cheia (${maxSeats} lugares).` };
+  return {
+    tables: tables.map((t) =>
+      t.number === tableNumber ? { ...t, seats: [...t.seats, { seat, playerId }].sort((a, b) => a.seat - b.seat) } : t,
+    ),
+  };
+}
+
+/**
+ * O host troca alguém de mesa à mão: vai para o menor lugar livre da mesa escolhida. O host fica na mesa 1 e o
+ * dealer fica na mesa dele (troque o dealer antes). Uma mesa que fica vazia sai.
+ */
+export function movePlayer(
+  tables: SeatedTable[],
+  playerId: string,
+  toTable: number,
+  { hostPlayerId, maxSeats = DEFAULT_MAX_SEATS }: { hostPlayerId: string | null; maxSeats?: number },
+): { tables: SeatedTable[]; move: Move } | { error: string } {
+  const from = tables.find((t) => t.seats.some((s) => s.playerId === playerId));
+  if (!from) return { error: 'Esse jogador não está em nenhuma mesa.' };
+  if (from.number === toTable) return { error: `Ele já está na mesa ${toTable}.` };
+  if (playerId === hostPlayerId) return { error: 'O host fica na mesa 1.' };
+  if (from.dealerId === playerId) return { error: 'Ele é o dealer desta mesa: escolha outro dealer antes.' };
+  const target = tables.find((t) => t.number === toTable);
+  if (!target) return { error: `A mesa ${toTable} não está em jogo.` };
+  const seat = freeSeat(target, maxSeats);
+  if (seat === null) return { error: `A mesa ${toTable} está cheia (${maxSeats} lugares).` };
+  const move: Move = { playerId, fromTable: from.number, toTable, toSeat: seat };
+  return { tables: applyMoves(tables, [move]), move };
+}
+
 /** Senta de volta quem teve a eliminação desfeita: no menor lugar livre da mesa com menos gente. */
 export function seatBack(tables: SeatedTable[], playerId: string, maxSeats = DEFAULT_MAX_SEATS): SeatedTable[] {
   if (tables.length === 0) return [{ number: 1, seats: [{ seat: 1, playerId }], dealerId: null }];

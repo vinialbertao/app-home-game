@@ -2,7 +2,17 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, FormMessage, LoadingState, Screen, TextField } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  TextField,
+  useRememberGroup,
+} from '@/components';
 import { formatBRL, parseBRL } from '@/lib/money';
 import { useAddBuyin, useCashGame, useDeleteBuyin } from '@/services/games';
 import { spacing } from '@/theme';
@@ -16,12 +26,14 @@ function formatTime(iso: string): string {
 export default function GamePlayerScreen() {
   const { gameId, gamePlayerId } = useLocalSearchParams<{ gameId: string; gamePlayerId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
   const player = game.data?.players.find((p) => p.id === gamePlayerId);
   const addBuyin = useAddBuyin({ id: gameId, groupId: game.data?.groupId ?? '' });
   const deleteBuyin = useDeleteBuyin({ id: gameId, groupId: game.data?.groupId ?? '' });
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data || !player) {
     return (
       <Screen>
@@ -104,9 +116,7 @@ export default function GamePlayerScreen() {
             <Card key={b.id}>
               <View style={styles.row}>
                 <AppText style={styles.flex}>{label}</AppText>
-                {canEdit ? (
-                  <Button title="Desfazer" variant="ghost" compact onPress={() => undo(b.id, label)} />
-                ) : null}
+                {canEdit ? <Button title="Desfazer" variant="ghost" compact onPress={() => undo(b.id, label)} /> : null}
               </View>
             </Card>
           );

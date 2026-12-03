@@ -2,7 +2,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, FormMessage, LoadingState, Screen, TextField } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  TextField,
+  useRememberGroup,
+} from '@/components';
 import { reconcile } from '@/lib/cash';
 import { formatBRL } from '@/lib/money';
 import { toCashDenominations, toCashPlayers, useAddAdjustment, useCashGame } from '@/services/games';
@@ -15,11 +25,13 @@ import { colors, minTouchSize, radius, spacing } from '@/theme';
 export default function AdjustScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
   const addAdjustment = useAddAdjustment({ id: gameId, groupId: game.data?.groupId ?? '' });
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data) {
     return (
       <Screen>

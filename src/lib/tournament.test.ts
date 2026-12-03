@@ -8,6 +8,7 @@ import {
   DEFAULT_SHOT_CLOCK,
   estimatedPool,
   markAddonBreak,
+  addonBreakMinutes,
   rebuyOpen,
   type TournamentSettings,
 } from './tournament';
@@ -63,6 +64,20 @@ describe('markAddonBreak', () => {
   });
   it('sem insert (estrutura salva), não cria intervalo', () => {
     expect(markAddonBreak(levels, 2, true)).toHaveLength(levels.length);
+  });
+  it('o intervalo criado guarda os minutos que o host mudou', () => {
+    const first = markAddonBreak(levels, 2, true, { insert: true });
+    const edited = first.map((l, i) => (i === 3 && l.kind === 'break' ? { ...l, minutes: 2 } : l));
+    const again = markAddonBreak(edited, 2, true, { insert: true });
+    expect(again[3]).toMatchObject({ kind: 'break', minutes: 2, addon: true });
+    expect(again).toHaveLength(levels.length + 1);
+    const moved = markAddonBreak(again, 3, true, { insert: true });
+    expect(moved[4]).toMatchObject({ kind: 'break', minutes: 2, addon: true });
+  });
+  it('sem intervalo do add-on antes, usa os minutos pedidos', () => {
+    const plain = [level(50), level(100), level(200)];
+    expect(markAddonBreak(plain, 1, true, { insert: true, minutes: 15 })[1]).toMatchObject({ minutes: 15 });
+    expect(addonBreakMinutes(markAddonBreak(plain, 1, true, { insert: true, minutes: 15 }))).toBe(15);
   });
   it('sem add-on, nenhum intervalo é do add-on', () => {
     expect(addonFlags(markAddonBreak(levels, 4, false)).some(Boolean)).toBe(false);

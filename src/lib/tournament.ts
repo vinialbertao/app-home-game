@@ -58,15 +58,17 @@ export function defaultPrizes(players: number): number[] {
 
 /**
  * O add-on é no intervalo logo depois do último nível de rebuy (`untilLevel`).
- * Se não há intervalo ali e `insert` for true, cria um de 10 minutos. Intervalos que o app tinha criado
- * para o add-on num lugar antigo saem. Os outros intervalos nunca são do add-on.
+ * Se não há intervalo ali e `insert` for true, cria um. Ele fica com a duração (e a troca de fichas) do intervalo
+ * do add-on que já existia, para o host poder mudar os minutos; sem nenhum, usa `minutes` ou 10.
+ * Intervalos que o app tinha criado para o add-on num lugar antigo saem. Os outros intervalos nunca são do add-on.
  */
 export function markAddonBreak(
   levels: StructureLevel[],
   untilLevel: number | null,
   addonEnabled: boolean,
-  { insert = false }: { insert?: boolean } = {},
+  { insert = false, minutes }: { insert?: boolean; minutes?: number } = {},
 ): StructureLevel[] {
+  const previous = levels.find((level) => level.kind === 'break' && level.addon);
   const cleaned = levels
     .filter((level) => !(level.kind === 'break' && level.addedForAddon))
     .map((level) => (level.kind === 'break' ? { ...level, addon: false } : level));
@@ -81,9 +83,20 @@ export function markAddonBreak(
   if (!insert || at === cleaned.length - 1) return cleaned;
   return [
     ...cleaned.slice(0, at + 1),
-    { kind: 'break', minutes: 10, colorUp: null, addon: true, addedForAddon: true },
+    {
+      kind: 'break',
+      minutes: previous?.minutes ?? minutes ?? 10,
+      colorUp: previous?.kind === 'break' ? previous.colorUp : null,
+      addon: true,
+      addedForAddon: true,
+    },
     ...cleaned.slice(at + 1),
   ];
+}
+
+/** Minutos do intervalo do add-on na lista (para não perder o que o host digitou quando a lista é refeita). */
+export function addonBreakMinutes(levels: StructureLevel[]): number | undefined {
+  return levels.find((level) => level.kind === 'break' && level.addon)?.minutes;
 }
 
 /**

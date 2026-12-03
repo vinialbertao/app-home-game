@@ -2,7 +2,18 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { AppText, Button, Card, FormMessage, LoadingState, Screen, SegmentedControl, TextField } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  SegmentedControl,
+  TextField,
+  useRememberGroup,
+} from '@/components';
 import { countedValue } from '@/lib/cash';
 import { parseWholeNumber } from '@/lib/kit';
 import { formatBRL, parseBRL } from '@/lib/money';
@@ -18,8 +29,10 @@ type Mode = 'chips' | 'total';
 export default function CountPlayerScreen() {
   const { gameId, gamePlayerId } = useLocalSearchParams<{ gameId: string; gamePlayerId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
   const player = game.data?.players.find((p) => p.id === gamePlayerId);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data || !player) {
     return (
       <Screen>

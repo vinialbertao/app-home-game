@@ -78,7 +78,7 @@ function PickPlayers({
 }) {
   const userId = useUserId();
   const start = useStartTournament();
-  const [selected, setSelected] = useState<Set<string>>(new Set(players.map((p) => p.id)));
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [maxSeats, setMaxSeats] = useState<number | null>(DEFAULT_MAX_SEATS);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,6 +132,9 @@ function PickPlayers({
     >
       <View style={styles.section}>
         <AppText variant="heading">Quem vai jogar?</AppText>
+        <AppText variant="caption">
+          Marque um por um. {selected.size} de {pending.draft.settings.players} previstos.
+        </AppText>
         {players.map((player) => (
           <CheckRow
             key={player.id}

@@ -31,6 +31,7 @@ import {
   type StructureLevel,
 } from '@/lib/structure';
 import {
+  addonBreakMinutes,
   checkKit,
   checkSettings,
   DEFAULT_BREAKS,
@@ -166,7 +167,7 @@ function SetupForm({
     if (!levelMinutes || levelMinutes < 5 || levelMinutes > 60) return setError('Cada nível dura de 5 a 60 minutos.');
     if (!hours || hours < 1 || hours > 12) return setError('A duração é de 1 a 12 horas.');
     if (addon === 'yes' && (!addonValue || addonValue <= 0)) return setError('Digite o valor do add-on.');
-    if (breakEvery !== 'none' && (!breakMinutes || breakMinutes < 1 || breakMinutes > 120))
+    if ((breakEvery !== 'none' || addon === 'yes') && (!breakMinutes || breakMinutes < 1 || breakMinutes > 120))
       return setError('Cada intervalo dura de 1 a 120 minutos.');
     setError(null);
     const breaks: BreakSettings = {
@@ -286,8 +287,15 @@ function SetupForm({
           value={breakEvery}
           onChange={setBreakEvery}
         />
-        {breakEvery !== 'none' ? (
-          <NumberField label="Minutos de cada intervalo" value={breakMinutes} onChange={setBreakMinutes} />
+        {breakEvery !== 'none' || addon === 'yes' ? (
+          <NumberField
+            label={breakEvery !== 'none' ? 'Minutos de cada intervalo' : 'Minutos do intervalo do add-on'}
+            value={breakMinutes}
+            onChange={setBreakMinutes}
+            hint={
+              breakEvery === 'none' ? 'Sem intervalos, só tem o do add-on, logo depois do período de rebuy.' : undefined
+            }
+          />
         ) : null}
       </View>
       <FormMessage message={error} />
@@ -314,6 +322,8 @@ function DraftEditor({
   const [savedId, setSavedId] = useState(initial.savedId);
   const [name, setName] = useState(initial.name);
   const [openRow, setOpenRow] = useState<number | null>(null);
+  // Jogadores, buy-in, rebuy, add-on e intervalos já vieram da primeira tela: aqui ficam num resumo.
+  const [editEntries, setEditEntries] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
 
   const { settings, levels } = draft;
@@ -357,7 +367,7 @@ function DraftEditor({
           placeBreaks(current.levels, next.everyMinutes, next.minutes),
           nextSettings.rebuy.untilLevel,
           nextSettings.addon.enabled,
-          { insert: true },
+          { insert: true, minutes: addonBreakMinutes(current.levels) ?? next.minutes },
         ),
       };
     });
@@ -485,36 +495,85 @@ function DraftEditor({
         </AppText>
       </Card>
 
-      {/* Entradas */}
+      {/* Entradas e intervalos: resumo do que veio da primeira tela; "Mudar" abre os campos */}
       <Card>
-        <AppText variant="heading">Entradas</AppText>
-        <NumberField
-          label="Jogadores previstos"
-          value={settings.players}
-          onChange={(players) => setSettings({ players: players ?? 0 })}
-        />
-        <MoneyField
-          label="Buy-in e rebuy (R$)"
-          value={settings.buyinCents}
-          onChange={(buyinCents) => setSettings({ buyinCents: buyinCents ?? 0 })}
-        />
-        <SegmentedControl
-          accessibilityLabel="Tem rebuy"
-          options={[
-            { value: 'yes', label: 'Com rebuy' },
-            { value: 'no', label: 'Sem rebuy' },
-          ]}
-          value={settings.rebuy.enabled ? 'yes' : 'no'}
-          onChange={(v) => setSettings({ rebuy: { ...settings.rebuy, enabled: v === 'yes' } })}
-        />
-        {settings.rebuy.enabled ? (
-          <NumberField
-            label="Máximo de rebuys por pessoa"
-            value={settings.rebuy.maxPerPlayer}
-            placeholder="Sem limite"
-            onChange={(maxPerPlayer) => setSettings({ rebuy: { ...settings.rebuy, maxPerPlayer } })}
+        <View style={styles.row}>
+          <AppText variant="heading" style={styles.flex}>
+            Entradas e intervalos
+          </AppText>
+          <Button
+            title={editEntries ? 'Fechar' : 'Mudar'}
+            variant="ghost"
+            compact
+            onPress={() => setEditEntries(!editEntries)}
           />
-        ) : null}
+        </View>
+        {editEntries ? (
+          <>
+            <NumberField
+              label="Jogadores previstos"
+              value={settings.players}
+              onChange={(players) => setSettings({ players: players ?? 0 })}
+            />
+            <MoneyField
+              label="Buy-in e rebuy (R$)"
+              value={settings.buyinCents}
+              onChange={(buyinCents) => setSettings({ buyinCents: buyinCents ?? 0 })}
+            />
+            <SegmentedControl
+              accessibilityLabel="Tem rebuy"
+              options={[
+                { value: 'yes', label: 'Com rebuy' },
+                { value: 'no', label: 'Sem rebuy' },
+              ]}
+              value={settings.rebuy.enabled ? 'yes' : 'no'}
+              onChange={(v) => setSettings({ rebuy: { ...settings.rebuy, enabled: v === 'yes' } })}
+            />
+            {settings.rebuy.enabled ? (
+              <NumberField
+                label="Máximo de rebuys por pessoa"
+                value={settings.rebuy.maxPerPlayer}
+                placeholder="Sem limite"
+                onChange={(maxPerPlayer) => setSettings({ rebuy: { ...settings.rebuy, maxPerPlayer } })}
+              />
+            ) : null}
+            <SegmentedControl
+              accessibilityLabel="Tem add-on"
+              options={[
+                { value: 'yes', label: 'Com add-on' },
+                { value: 'no', label: 'Sem add-on' },
+              ]}
+              value={settings.addon.enabled ? 'yes' : 'no'}
+              onChange={(v) => setSettings({ addon: { ...settings.addon, enabled: v === 'yes' } })}
+            />
+            {settings.addon.enabled ? (
+              <MoneyField
+                label="Valor do add-on (R$)"
+                value={settings.addon.cents}
+                onChange={(cents) => setSettings({ addon: { ...settings.addon, cents: cents ?? 0 } })}
+              />
+            ) : null}
+            <AppText variant="label">Intervalo a cada</AppText>
+            <SegmentedControl
+              accessibilityLabel="Intervalo a cada quantas horas"
+              options={BREAK_OPTIONS}
+              value={toBreakEvery(breaks.everyMinutes)}
+              onChange={(v) => setBreaks({ ...breaks, everyMinutes: fromBreakEvery(v) })}
+            />
+            {breaks.everyMinutes !== null ? (
+              <NumberField
+                label="Minutos de cada intervalo"
+                value={breaks.minutes}
+                onChange={(minutes) => setBreaks({ ...breaks, minutes: minutes ?? 0 })}
+              />
+            ) : null}
+            <AppText variant="caption">
+              Mudar os intervalos refaz os intervalos da lista de níveis (as trocas de fichas vão junto).
+            </AppText>
+          </>
+        ) : (
+          <AppText variant="caption">{entriesSummary(settings, breaks)}</AppText>
+        )}
         {settings.rebuy.enabled || settings.addon.enabled ? (
           <NumberField
             label="Rebuy e atrasados até o nível"
@@ -523,53 +582,20 @@ function DraftEditor({
             onChange={(untilLevel) => setSettings({ rebuy: { ...settings.rebuy, untilLevel } })}
           />
         ) : null}
-        <SegmentedControl
-          accessibilityLabel="Tem add-on"
-          options={[
-            { value: 'yes', label: 'Com add-on' },
-            { value: 'no', label: 'Sem add-on' },
-          ]}
-          value={settings.addon.enabled ? 'yes' : 'no'}
-          onChange={(v) => setSettings({ addon: { ...settings.addon, enabled: v === 'yes' } })}
-        />
         {settings.addon.enabled ? (
-          <>
-            <MoneyField
-              label="Valor do add-on (R$)"
-              value={settings.addon.cents}
-              onChange={(cents) => setSettings({ addon: { ...settings.addon, cents: cents ?? 0 } })}
-            />
-            <NumberField
-              key={`addon-chips-${settings.startingStack}`}
-              label="Fichas do add-on"
-              value={settings.addon.chips}
-              onChange={(chips) => setSettings({ addon: { ...settings.addon, chips: chips ?? 0 } })}
-            />
-          </>
-        ) : null}
-      </Card>
-
-      {/* Intervalos */}
-      <Card>
-        <AppText variant="heading">Intervalos</AppText>
-        <AppText variant="label">Intervalo a cada</AppText>
-        <SegmentedControl
-          accessibilityLabel="Intervalo a cada quantas horas"
-          options={BREAK_OPTIONS}
-          value={toBreakEvery(breaks.everyMinutes)}
-          onChange={(v) => setBreaks({ ...breaks, everyMinutes: fromBreakEvery(v) })}
-        />
-        {breaks.everyMinutes !== null ? (
           <NumberField
-            label="Minutos de cada intervalo"
-            value={breaks.minutes}
-            onChange={(minutes) => setBreaks({ ...breaks, minutes: minutes ?? 0 })}
+            key={`addon-chips-${settings.startingStack}`}
+            label="Fichas do add-on"
+            value={settings.addon.chips}
+            onChange={(chips) => setSettings({ addon: { ...settings.addon, chips: chips ?? 0 } })}
           />
         ) : null}
-        <AppText variant="caption">
-          Mudar aqui refaz os intervalos da lista de níveis (as trocas de fichas vão junto). O intervalo do add-on
-          continua logo depois do período de rebuy.
-        </AppText>
+        {settings.addon.enabled ? (
+          <AppText variant="caption">
+            O intervalo do add-on fica logo depois do nível {settings.rebuy.untilLevel ?? '—'}, mesmo sem outros
+            intervalos. Os minutos dele você muda na lista de níveis.
+          </AppText>
+        ) : null}
       </Card>
 
       {/* Níveis */}
@@ -751,11 +777,31 @@ function LevelRow({
               />
             </>
           )}
-          <Button title="Remover" variant="danger" compact onPress={onRemove} />
+          {level.kind === 'break' && level.addon ? (
+            <AppText variant="caption">
+              Este é o intervalo do add-on: ele sai sozinho se você escolher “Sem add-on”.
+            </AppText>
+          ) : (
+            <Button title="Remover" variant="danger" compact onPress={onRemove} />
+          )}
         </View>
       ) : null}
     </View>
   );
+}
+
+/** Uma linha com o que foi escolhido na primeira tela (jogadores, buy-in, rebuy, add-on e intervalos). */
+function entriesSummary(settings: TournamentSettings, breaks: BreakSettings): string {
+  const parts = [`${settings.players} jogadores`, `buy-in ${formatBRL(settings.buyinCents)}`];
+  if (settings.rebuy.enabled) {
+    parts.push(
+      settings.rebuy.maxPerPlayer ? `rebuy (até ${settings.rebuy.maxPerPlayer} por pessoa)` : 'rebuy sem limite',
+    );
+  } else parts.push('sem rebuy');
+  parts.push(settings.addon.enabled ? `add-on ${formatBRL(settings.addon.cents)}` : 'sem add-on');
+  const every = BREAK_OPTIONS.find((o) => o.value === toBreakEvery(breaks.everyMinutes))?.label;
+  parts.push(breaks.everyMinutes === null ? 'sem intervalos' : `intervalo a cada ${every} (${breaks.minutes} min)`);
+  return parts.join(' · ');
 }
 
 function PrizeCard({ percents, pool, onChange }: { percents: number[]; pool: Cents; onChange: (p: number[]) => void }) {

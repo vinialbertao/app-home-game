@@ -1,7 +1,17 @@
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, DeleteGameButton, FormMessage, LoadingState, Screen } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  DeleteGameButton,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  useRememberGroup,
+} from '@/components';
 import { playerResults, reconcile } from '@/lib/cash';
 import { formatBRL } from '@/lib/money';
 import { settle, SettlementError } from '@/lib/settlement';
@@ -26,7 +36,9 @@ function signed(cents: number): string {
 export default function CountScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data) {
     return (
       <Screen>
@@ -59,8 +71,7 @@ function Counting({ game }: { game: CashGame }) {
     try {
       const transfers = settle(results.map((r) => ({ playerId: r.playerId, net: r.net })));
       saveSettlement.mutate(transfers, {
-        onSuccess: () =>
-          router.replace({ pathname: '/games/[gameId]/settlement', params: { gameId: game.id } }),
+        onSuccess: () => router.replace({ pathname: '/games/[gameId]/settlement', params: { gameId: game.id } }),
       });
     } catch (e) {
       Alert.alert('Não fechou', e instanceof SettlementError ? e.message : 'Confira a contagem e tente de novo.');
@@ -201,12 +212,7 @@ function Counting({ game }: { game: CashGame }) {
                   <AppText variant="caption">{a.reason}</AppText>
                 </View>
                 {game.isHost ? (
-                  <Button
-                    title="Apagar"
-                    variant="ghost"
-                    compact
-                    onPress={() => deleteAdjustment.mutate(a.id)}
-                  />
+                  <Button title="Apagar" variant="ghost" compact onPress={() => deleteAdjustment.mutate(a.id)} />
                 ) : null}
               </View>
             </Card>

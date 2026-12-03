@@ -2,16 +2,31 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, EmptyState, FormMessage, LoadingState, Screen, TextField } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  EmptyState,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  SegmentedControl,
+  TextField,
+  useRememberGroup,
+} from '@/components';
 import { formatBRL } from '@/lib/money';
+import { smallestTables } from '@/lib/seating';
 import { useMembers, usePlayers } from '@/services/players';
-import { useAddLatePlayer, useTournament, type TournamentGame } from '@/services/tournament';
+import { toSeatedTables, useAddLatePlayer, useTournament, type TournamentGame } from '@/services/tournament';
 import { spacing } from '@/theme';
 
 /** Quem chegou atrasado (só com o rebuy aberto): alguém da lista do grupo ou um nome novo. */
 export default function LatePlayerScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useTournament(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="torneio" />;
   if (!game.data) {
     return (
       <Screen>
@@ -27,6 +42,9 @@ function LatePlayer({ game }: { game: TournamentGame }) {
   const members = useMembers(game.groupId);
   const add = useAddLatePlayer(game);
   const [name, setName] = useState('');
+  // Começa na mesa com menos gente; o host pode trocar (e escolhe quando estão empatadas).
+  const least = smallestTables(toSeatedTables(game));
+  const [table, setTable] = useState<string>(String(least[0] ?? 1));
   const [error, setError] = useState<string | null>(null);
 
   if (!game.isHost) {
@@ -43,19 +61,24 @@ function LatePlayer({ game }: { game: TournamentGame }) {
   const linked = new Set((players.data ?? []).map((p) => p.profileId).filter(Boolean));
   const withoutName = (members.data ?? []).filter((m) => !linked.has(m.userId));
 
+  const tableNumber = game.tables.length > 0 ? Number(table) : null;
+
   function confirm(label: string, who: { playerId: string } | { name: string } | { profileId: string }) {
     Alert.alert(
       `Adicionar ${label}?`,
-      `Entra com o buy-in de ${formatBRL(game.settings.buyinCents)} e senta na mesa com menos gente.`,
+      `Entra com o buy-in de ${formatBRL(game.settings.buyinCents)} e senta na mesa ${tableNumber ?? 1}.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Adicionar',
           onPress: () =>
-            add.mutate(who, {
-              onSuccess: () => router.back(),
-              onError: (e) => setError(e.message),
-            }),
+            add.mutate(
+              { ...who, tableNumber },
+              {
+                onSuccess: () => router.back(),
+                onError: (e) => setError(e.message),
+              },
+            ),
         },
       ],
     );
@@ -63,6 +86,25 @@ function LatePlayer({ game }: { game: TournamentGame }) {
 
   return (
     <Screen>
+      {game.tables.length > 1 ? (
+        <Card>
+          <AppText variant="heading">Em qual mesa?</AppText>
+          <SegmentedControl
+            accessibilityLabel="Mesa de quem chegou"
+            options={game.tables.map((t) => ({
+              value: String(t.number),
+              label: `Mesa ${t.number} (${t.seats.length})`,
+            }))}
+            value={table}
+            onChange={setTable}
+          />
+          <AppText variant="caption">
+            {least.length > 1
+              ? 'As mesas estão com o mesmo número de jogadores: escolha onde ele senta.'
+              : `A mesa ${least[0]} tem menos gente, por isso já vem marcada. Pode trocar.`}
+          </AppText>
+        </Card>
+      ) : null}
       {withoutName.length > 0 ? (
         <View style={styles.section}>
           <AppText variant="heading">Entraram pelo convite</AppText>

@@ -2,7 +2,18 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, EmptyState, FormMessage, LoadingState, Screen, ShotClockDisplay } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  EmptyState,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  ShotClockDisplay,
+  useRememberGroup,
+} from '@/components';
 import { useKeepScreenOn, useNow, useOnChange, vibrate } from '@/hooks/tournamentAlerts';
 import { blindsText, clockState } from '@/lib/clock';
 import { shotClockOn, shotRemainingMs, shotSeconds } from '@/lib/shotClock';
@@ -17,6 +28,8 @@ import { colors, minTouchSize, radius, spacing } from '@/theme';
 export default function TableClockScreen() {
   const { gameId, tableNumber } = useLocalSearchParams<{ gameId: string; tableNumber: string }>();
   const game = useTournament(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="torneio" />;
   if (!game.data) {
     return (
       <Screen>

@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  movePlayer,
+  seatAt,
+  smallestTables,
   applyMoves,
   drawFinalTable,
   drawSeats,
@@ -223,5 +226,45 @@ describe('seatBack e removeFromTables', () => {
   it('tirar o dealer da mesa limpa o dealer', () => {
     const result = removeFromTables([table(2, ['x', 'y'], 'x')], 'x');
     expect(result[0]).toMatchObject({ dealerId: null, seats: [{ seat: 2, playerId: 'y' }] });
+  });
+});
+
+describe('seatAt, smallestTables e movePlayer (host escolhe a mesa)', () => {
+  const t = (number: number, ids: string[], dealerId: string | null = null): SeatedTable => ({
+    number,
+    dealerId,
+    seats: ids.map((playerId, i) => ({ seat: i + 1, playerId })),
+  });
+  const two = [t(1, ['host', 'a', 'b'], null), t(2, ['c', 'd', 'e'], 'c')];
+
+  it('mesas empatadas: as duas são opção', () => {
+    expect(smallestTables(two)).toEqual([1, 2]);
+    expect(smallestTables([t(1, ['a', 'b']), t(2, ['c'])])).toEqual([2]);
+  });
+  it('atrasado na mesa escolhida, no menor lugar livre', () => {
+    const r = seatAt(two, 'novo', 2, 9);
+    expect('tables' in r && r.tables[1].seats.map((s) => s.playerId)).toEqual(['c', 'd', 'e', 'novo']);
+  });
+  it('sem escolha, vai para a com menos gente', () => {
+    const r = seatAt([t(1, ['a', 'b']), t(2, ['c'])], 'novo', null, 9);
+    expect('tables' in r && r.tables[1].seats).toHaveLength(2);
+  });
+  it('mesa cheia recusa', () => {
+    expect(seatAt(two, 'novo', 1, 3)).toEqual({ error: 'A mesa 1 está cheia (3 lugares).' });
+  });
+  it('troca de mesa à mão', () => {
+    const r = movePlayer(two, 'a', 2, { hostPlayerId: 'host', maxSeats: 9 });
+    expect('move' in r && r.move).toEqual({ playerId: 'a', fromTable: 1, toTable: 2, toSeat: 4 });
+    expect('tables' in r && r.tables[0].seats.map((s) => s.playerId)).toEqual(['host', 'b']);
+  });
+  it('não troca o host, o dealer, nem para a mesma mesa ou mesa cheia', () => {
+    expect(movePlayer(two, 'host', 2, { hostPlayerId: 'host' })).toEqual({ error: 'O host fica na mesa 1.' });
+    expect(movePlayer(two, 'c', 1, { hostPlayerId: 'host' })).toEqual({
+      error: 'Ele é o dealer desta mesa: escolha outro dealer antes.',
+    });
+    expect(movePlayer(two, 'a', 1, { hostPlayerId: 'host' })).toEqual({ error: 'Ele já está na mesa 1.' });
+    expect(movePlayer(two, 'a', 2, { hostPlayerId: 'host', maxSeats: 3 })).toEqual({
+      error: 'A mesa 2 está cheia (3 lugares).',
+    });
   });
 });

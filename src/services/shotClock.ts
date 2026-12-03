@@ -50,8 +50,10 @@ export function useShotClocks(gameId: string) {
 
   useEffect(() => {
     const supabase = getSupabase();
+    // Nome único por tela: a tela do torneio e a da mesa ficam abertas juntas, e o Supabase não deixa
+    // duas telas se inscreverem no mesmo canal.
     const channel = supabase
-      .channel(`shot_clocks:${gameId}`)
+      .channel(`shot_clocks:${gameId}:${Math.random().toString(36).slice(2)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'shot_clocks', filter: `game_id=eq.${gameId}` },

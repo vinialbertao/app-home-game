@@ -90,14 +90,20 @@ function invalidateGame(gameId: string, groupId?: string) {
   }
 }
 
-async function fetchCashGame(gameId: string, userId: string): Promise<CashGame> {
+/** null = o jogo foi excluído (some na hora para quem estiver com ele aberto). */
+async function fetchCashGame(gameId: string, userId: string): Promise<CashGame | null> {
   const supabase = getSupabase();
   const { data: game, error } = await supabase
     .from('games')
     .select('id, group_id, type, status, host_id, kit_id, settings, started_at, finished_at')
     .eq('id', gameId)
-    .single();
+    .maybeSingle();
   if (error) throw error;
+  if (!game) {
+    queryClient.invalidateQueries({ queryKey: ['group-games'] });
+    queryClient.invalidateQueries({ queryKey: ['group-settlements'] });
+    return null;
+  }
 
   const [players, buyins, counts, adjustments, settlements, kit] = await Promise.all([
     supabase

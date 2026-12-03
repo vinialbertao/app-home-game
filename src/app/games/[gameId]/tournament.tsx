@@ -8,11 +8,13 @@ import {
   Card,
   DeleteGameButton,
   FormMessage,
+  GameDeleted,
   LevelClock,
   LoadingState,
   PrizeEditor,
   Screen,
   ShotClockDisplay,
+  useRememberGroup,
 } from '@/components';
 import { speak, useKeepScreenOn, useNow, useOnChange, useVoiceSetting, vibrate } from '@/hooks/tournamentAlerts';
 import { clockState, isAddonBreak, levelAnnouncement } from '@/lib/clock';
@@ -23,6 +25,7 @@ import {
   applyMoves,
   drawFinalTable,
   drawSeats,
+  movePlayer,
   planBalance,
   planTableChange,
   seatBack,
@@ -54,7 +57,9 @@ import { colors, minTouchSize, radius, spacing } from '@/theme';
 export default function TournamentGameScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useTournament(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="torneio" />;
   if (!game.data) {
     return (
       <Screen>
@@ -306,6 +311,22 @@ function TournamentTables({ game }: { game: TournamentGame }) {
     ]);
   }
 
+  /** Host: troca alguém de mesa à mão (vai para o menor lugar livre da mesa escolhida). */
+  function chooseTable(player: TournamentPlayer, from: SeatedTable) {
+    const others = tables.filter((t) => t.number !== from.number);
+    Alert.alert(`Trocar ${player.name} de mesa`, `Hoje na mesa ${from.number}. Para qual mesa ele vai?`, [
+      ...others.map((t) => ({
+        text: `Mesa ${t.number} (${t.seats.length} jogadores)`,
+        onPress: () => {
+          const result = movePlayer(tables, player.id, t.number, { hostPlayerId: hostGamePlayerId, maxSeats });
+          if ('error' in result) return setMessage({ text: result.error, tone: 'error' });
+          save(result.tables, `${player.name} foi para a mesa ${t.number}, lugar ${result.move.toSeat}.`);
+        },
+      })),
+      { text: 'Cancelar', style: 'cancel' as const },
+    ]);
+  }
+
   function redraw() {
     Alert.alert('Sortear de novo?', 'Todos os lugares mudam e os dealers precisam ser escolhidos de novo.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -526,23 +547,33 @@ function TournamentTables({ game }: { game: TournamentGame }) {
               </AppText>
             )}
             {shotOn ? tableShotClock(table) : null}
+            {game.isHost && tables.length > 1 && table.number === 1 ? (
+              <AppText variant="caption">Para trocar alguém de mesa, toque no nome dele.</AppText>
+            ) : null}
             {table.seats.map((seat) => {
               const player = byId.get(seat.playerId);
               if (!player) return null;
               const rebuys = player.buyins.filter((b) => b.kind === 'rebuy').length;
               const isMe = player.id === game.myGamePlayerId;
+              const canMove = game.isHost && tables.length > 1 && game.status !== 'finished';
               return (
                 <View key={seat.playerId} style={[styles.seat, isMe && styles.seatMe]}>
                   <AppText variant="number" style={styles.seatNumber}>
                     {seat.seat}
                   </AppText>
-                  <View style={styles.flex}>
+                  <Pressable
+                    style={styles.flex}
+                    disabled={!canMove}
+                    accessibilityRole={canMove ? 'button' : undefined}
+                    accessibilityLabel={canMove ? `Trocar ${player.name} de mesa` : player.name}
+                    onPress={() => chooseTable(player, table)}
+                  >
                     <AppText variant="label">
                       {player.name}
                       {table.dealerId === player.id ? ' · dealer' : ''}
                     </AppText>
                     {rebuys > 0 ? <AppText variant="caption">{rebuys} rebuy</AppText> : null}
-                  </View>
+                  </Pressable>
                   {controls && inAddonBreak && !player.buyins.some((b) => b.kind === 'addon') ? (
                     <Button title="Add-on" variant="secondary" compact onPress={() => confirmAddon(player)} />
                   ) : null}

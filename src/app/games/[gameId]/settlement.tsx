@@ -1,7 +1,17 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, DeleteGameButton, FormMessage, LoadingState, Screen } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  DeleteGameButton,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  useRememberGroup,
+} from '@/components';
 import { playerResults } from '@/lib/cash';
 import { buildSettlementSummary } from '@/lib/cashSummary';
 import { formatBRL } from '@/lib/money';
@@ -33,6 +43,8 @@ function dateLabel(iso: string | null): string {
 export default function SettlementScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data) {
     return (
       <Screen>
@@ -62,7 +74,11 @@ function SettlementView({ game }: { game: CashGame }) {
         groupName: group.data?.name ?? 'Grupo',
         dateLabel: dateLabel(game.startedAt),
         results,
-        transfers: game.settlements.map((s) => ({ from: s.fromPlayerId, to: s.toPlayerId, amountCents: s.amountCents })),
+        transfers: game.settlements.map((s) => ({
+          from: s.fromPlayerId,
+          to: s.toPlayerId,
+          amountCents: s.amountCents,
+        })),
         nameOf,
       }),
     });
@@ -127,7 +143,10 @@ function SettlementView({ game }: { game: CashGame }) {
             canMarkReceived={game.isHost || isMe(s.toPlayerId)}
             isPayer={isMe(s.fromPlayerId)}
             onPix={() =>
-              router.push({ pathname: '/games/[gameId]/pix/[settlementId]', params: { gameId: game.id, settlementId: s.id } })
+              router.push({
+                pathname: '/games/[gameId]/pix/[settlementId]',
+                params: { gameId: game.id, settlementId: s.id },
+              })
             }
             onMark={(field, value) => mark.mutate({ settlementId: s.id, field, value })}
             busy={mark.isPending}
@@ -178,9 +197,7 @@ function TransferCard({
         <Badge on={paid} label={paid ? 'Pago' : 'Não pago'} />
         <Badge on={received} label={received ? 'Recebido' : 'Não recebido'} />
       </View>
-      {!received ? (
-        <Button title={isPayer ? 'Pagar com Pix' : 'Ver Pix'} variant="secondary" onPress={onPix} />
-      ) : null}
+      {!received ? <Button title={isPayer ? 'Pagar com Pix' : 'Ver Pix'} variant="secondary" onPress={onPix} /> : null}
       <View style={styles.actions}>
         {canMarkPaid ? (
           <View style={styles.flex}>

@@ -1,17 +1,36 @@
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, DeleteGameButton, FormMessage, LoadingState, Screen } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  DeleteGameButton,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  useRememberGroup,
+} from '@/components';
 import { paidIn } from '@/lib/cash';
 import { formatBRL } from '@/lib/money';
-import { toCashPlayers, useAddBuyin, useCashGame, useSetGameStatus, type CashGame, type GamePlayer } from '@/services/games';
+import {
+  toCashPlayers,
+  useAddBuyin,
+  useCashGame,
+  useSetGameStatus,
+  type CashGame,
+  type GamePlayer,
+} from '@/services/games';
 import { colors, spacing } from '@/theme';
 
 /** Jogo de cash: mesa ao vivo. Contando → tela de contagem; encerrado → acerto. */
 export default function GameScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data) {
     return (
       <Screen>
@@ -44,20 +63,16 @@ function LiveTable({ game }: { game: CashGame }) {
   }
 
   function finish() {
-    Alert.alert(
-      'Encerrar a mesa?',
-      'Vamos contar as fichas de cada jogador. Dá para voltar para a mesa se precisar.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Contar fichas',
-          onPress: () =>
-            setStatus.mutate('counting', {
-              onSuccess: () => router.replace({ pathname: '/games/[gameId]/count', params: { gameId: game.id } }),
-            }),
-        },
-      ],
-    );
+    Alert.alert('Encerrar a mesa?', 'Vamos contar as fichas de cada jogador. Dá para voltar para a mesa se precisar.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Contar fichas',
+        onPress: () =>
+          setStatus.mutate('counting', {
+            onSuccess: () => router.replace({ pathname: '/games/[gameId]/count', params: { gameId: game.id } }),
+          }),
+      },
+    ]);
   }
 
   return (
@@ -90,8 +105,8 @@ function LiveTable({ game }: { game: CashGame }) {
 
       {!game.isHost ? (
         <AppText variant="caption" style={styles.center}>
-          Só o host lança buy-ins e rebuys. Esta tela atualiza sozinha. Quando o host encerrar a mesa, você
-          conta as suas fichas aqui no seu celular.
+          Só o host lança buy-ins e rebuys. Esta tela atualiza sozinha. Quando o host encerrar a mesa, você conta as
+          suas fichas aqui no seu celular.
         </AppText>
       ) : null}
 

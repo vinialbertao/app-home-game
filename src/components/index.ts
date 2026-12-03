@@ -6,6 +6,7 @@ export { CheckRow } from './CheckRow';
 export { DeleteGameButton } from './DeleteGameButton';
 export { EmptyState } from './EmptyState';
 export { FormMessage } from './FormMessage';
+export { GameDeleted, useRememberGroup } from './GameDeleted';
 export { LevelClock } from './LevelClock';
 export { LoadingState } from './LoadingState';
 export { MoneyField, NumberField } from './NumberField';

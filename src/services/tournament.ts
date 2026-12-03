@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import type { Cents } from '@/lib/money';
-import { drawSeats, seatBack, type SeatedTable } from '@/lib/seating';
+import { drawSeats, seatAt, type SeatedTable } from '@/lib/seating';
 import type { StructureLevel } from '@/lib/structure';
 import type { TournamentDraft, TournamentSettings } from '@/lib/tournament';
 
@@ -52,14 +52,19 @@ export type TournamentGame = {
   tables: TournamentTable[];
 };
 
-async function fetchTournament(gameId: string, userId: string): Promise<TournamentGame> {
+/** null = o torneio foi excluído (some na hora para quem estiver com ele aberto). */
+async function fetchTournament(gameId: string, userId: string): Promise<TournamentGame | null> {
   const supabase = getSupabase();
   const { data: game, error } = await supabase
     .from('games')
     .select('id, group_id, type, status, host_id, settings, structure_id, current_level, level_started_at, paused_at')
     .eq('id', gameId)
-    .single();
+    .maybeSingle();
   if (error) throw new Error('Não foi possível abrir o torneio.');
+  if (!game) {
+    gameGone();
+    return null;
+  }
 
   const [levels, players, buyins, eliminations, tables, seats] = await Promise.all([
     supabase
@@ -138,8 +143,14 @@ export function useTournament(gameId: string) {
   return useQuery({
     queryKey: queryKeys.tournament(gameId),
     queryFn: () => fetchTournament(gameId, userId),
-    refetchInterval: (query) => (query.state.data?.status === 'finished' ? false : 3000),
+    refetchInterval: (query) => (query.state.data === null || query.state.data?.status === 'finished' ? false : 3000),
   });
+}
+
+/** O jogo foi excluído: atualiza as listas de jogos dos grupos (o "Retomar" some). */
+export function gameGone() {
+  queryClient.invalidateQueries({ queryKey: ['group-games'] });
+  queryClient.invalidateQueries({ queryKey: ['group-settlements'] });
 }
 
 /** Mesas do torneio no formato das funções de `src/lib/seating` (ids de game_players). */
@@ -341,13 +352,21 @@ export function useRegisterAddon(game: { id: string; groupId: string }) {
   });
 }
 
+export type LatePlayerInput = ({ playerId: string } | { name: string } | { profileId: string }) & {
+  /** Mesa escolhida pelo host; null = a com menos gente. */
+  tableNumber: number | null;
+};
+
 /**
  * Atrasado: alguém da lista do grupo (playerId), quem entrou pelo convite e ainda não tem nome (profileId: o nome
- * é criado com o nome da conta, já ligado a ela) ou um nome novo (name). Senta na mesa com menos gente.
+ * é criado com o nome da conta, já ligado a ela) ou um nome novo (name). Senta na mesa escolhida pelo host.
  */
 export function useAddLatePlayer(game: TournamentGame) {
   return useMutation({
-    mutationFn: async (who: { playerId: string } | { name: string } | { profileId: string }) => {
+    mutationFn: async (who: LatePlayerInput) => {
+      // Confere a mesa antes de cobrar o buy-in.
+      const check = seatAt(toSeatedTables(game), 'novo', who.tableNumber, game.settings.maxSeats);
+      if ('error' in check) throw new Error(check.error);
       const args =
         'playerId' in who
           ? { p_game_id: game.id, p_player_id: who.playerId }
@@ -361,7 +380,9 @@ export function useAddLatePlayer(game: TournamentGame) {
         if (error.message.includes('já está no torneio')) throw new Error('Esse jogador já está no torneio.');
         throw new Error('Não foi possível adicionar o jogador.');
       }
-      await setSeating(game.id, seatBack(toSeatedTables(game), gamePlayerId, game.settings.maxSeats));
+      const seated = seatAt(toSeatedTables(game), gamePlayerId, who.tableNumber, game.settings.maxSeats);
+      if ('error' in seated) throw new Error(`Jogador adicionado, mas ${seated.error.toLowerCase()}`);
+      await setSeating(game.id, seated.tables);
     },
     onSuccess: () => {
       invalidate(game);

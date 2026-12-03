@@ -4,7 +4,16 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
-import { AppText, Button, EmptyState, FormMessage, LoadingState, Screen } from '@/components';
+import {
+  AppText,
+  Button,
+  EmptyState,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  useRememberGroup,
+} from '@/components';
 import { formatBRL } from '@/lib/money';
 import { buildPixPayload, describePixKey, normalizePixKey } from '@/lib/pix';
 import { useCashGame } from '@/services/games';
@@ -14,9 +23,11 @@ import { colors, radius, spacing } from '@/theme';
 export default function PixScreen() {
   const { gameId, settlementId } = useLocalSearchParams<{ gameId: string; settlementId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
   const [copied, setCopied] = useState(false);
 
   const settlement = game.data?.settlements.find((s) => s.id === settlementId);
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data || !settlement) {
     return (
       <Screen>
@@ -66,8 +77,17 @@ export default function PixScreen() {
         <AppText variant="number" style={styles.amount}>
           {formatBRL(settlement.amountCents)}
         </AppText>
-        <View style={styles.qr} accessibilityLabel={`QR code do Pix de ${formatBRL(settlement.amountCents)} para ${receiver.name}`}>
-          <QRCode value={payload} size={240} backgroundColor={colors.qrBackground} color={colors.qrForeground} ecl="M" />
+        <View
+          style={styles.qr}
+          accessibilityLabel={`QR code do Pix de ${formatBRL(settlement.amountCents)} para ${receiver.name}`}
+        >
+          <QRCode
+            value={payload}
+            size={240}
+            backgroundColor={colors.qrBackground}
+            color={colors.qrForeground}
+            ecl="M"
+          />
         </View>
         <AppText variant="caption" style={styles.text}>
           Abra o app do banco, escolha Pix → Ler QR code. O valor já vem preenchido.
@@ -76,7 +96,10 @@ export default function PixScreen() {
           {describePixKey(key)}: {key.key}
         </AppText>
       </View>
-      <FormMessage message={copied ? 'Código copiado. No app do banco, escolha “Pix copia e cola” e cole.' : null} tone="success" />
+      <FormMessage
+        message={copied ? 'Código copiado. No app do banco, escolha “Pix copia e cola” e cole.' : null}
+        tone="success"
+      />
     </Screen>
   );
 }

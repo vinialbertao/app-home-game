@@ -2,7 +2,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, FormMessage, LoadingState, Screen, TextField } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  FormMessage,
+  GameDeleted,
+  LoadingState,
+  Screen,
+  TextField,
+  useRememberGroup,
+} from '@/components';
 import { formatBRL, parseBRL } from '@/lib/money';
 import { useAddPlayerToGame, useCashGame } from '@/services/games';
 import { usePlayers } from '@/services/players';
@@ -12,12 +22,14 @@ import { spacing } from '@/theme';
 export default function AddPlayerScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const game = useCashGame(gameId);
+  const lastGroupId = useRememberGroup(game.data?.groupId);
   const players = usePlayers(game.data?.groupId ?? '');
   const addPlayer = useAddPlayerToGame({ id: gameId, groupId: game.data?.groupId ?? '' });
   const [amount, setAmount] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  if (game.data === null) return <GameDeleted groupId={lastGroupId} label="jogo" />;
   if (!game.data || !players.data) {
     return (
       <Screen>
@@ -35,10 +47,7 @@ export default function AddPlayerScreen() {
     if (!buyinCents || buyinCents <= 0) return setError('Digite o valor do buy-in.');
     if (input.newName !== undefined && !input.newName.trim()) return setError('Digite o nome.');
     setError(null);
-    addPlayer.mutate(
-      { ...input, buyinCents },
-      { onSuccess: () => router.back(), onError: (e) => setError(e.message) },
-    );
+    addPlayer.mutate({ ...input, buyinCents }, { onSuccess: () => router.back(), onError: (e) => setError(e.message) });
   }
 
   return (

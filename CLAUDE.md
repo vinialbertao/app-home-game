@@ -92,7 +92,7 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   o QR é desenhado com `react-native-qrcode-svg` (preto no branco: `colors.qrForeground/qrBackground`).
 - Atualização sozinha (`refetchInterval`): na contagem, todos a cada 3 s; fora dela, quem não é host a cada 5 s.
   O tempo real fica para a Fase 6, menos o relógio da jogada (`shot_clocks`), que já usa o tempo real do Supabase
-  (`useShotClocks`; atualiza também a cada 10 s se o tempo real cair). Os relógios somam `useServerOffset` ao "agora"
+  (`useShotClocks`; atualiza também a cada 10 s se o tempo real cair; cada tela abre o próprio canal, com nome único). Os relógios somam `useServerOffset` ao "agora"
   do celular, para todos contarem igual.
 - Jogador que já jogou não é apagado: `useRemovePlayer` deixa inativo para não quebrar o histórico.
 
@@ -269,6 +269,18 @@ Decisões tomadas:
   menos gente e cobra o buy-in normal. Na tela do atrasado também aparece quem entrou pelo convite e ainda não tem
   nome: um toque cria o nome ligado à conta e põe no torneio. A 5c sai em duas partes: 5c-1 (relógio dos níveis, add-on, atrasado,
   premiação ao vivo, alertas) e 5c-2 (relógio da jogada em tempo real) (03/12).
+- Ajustes do teste da 5c (03/12):
+  - Com add-on sempre há o intervalo do add-on, mesmo escolhendo "sem intervalos". Ele não tem "Remover" (sai com
+    "Sem add-on"), mas os minutos são editáveis e ficam guardados quando a lista de níveis é refeita.
+  - Na primeira tela, sem intervalos e com add-on, o campo vira "Minutos do intervalo do add-on".
+  - Na tela da estrutura, jogadores, buy-in, rebuy, add-on e intervalos aparecem num resumo, com "Mudar" para editar.
+  - "Quem vai jogar?" abre com ninguém marcado.
+  - Teclados só de números no iPhone têm uma barra com "OK" para fechar (`TextField`).
+  - Atrasado: o host escolhe a mesa; já vem marcada a com menos gente e, se empatar, ele escolhe.
+  - O host troca qualquer jogador de mesa tocando no nome dele (`movePlayer`). Não vale para o host, que fica na
+    mesa 1, nem para o dealer de uma mesa (troca o dealer antes).
+  - Jogo excluído: na próxima atualização (3 a 5 s), quem estava na tela vê "Este jogo/torneio foi excluído" e volta
+    para o grupo (`GameDeleted`).
 - Nome do app: **Mesa Final** (03/12).
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",
