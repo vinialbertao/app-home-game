@@ -74,6 +74,18 @@ describe('markAddonBreak', () => {
     const moved = markAddonBreak(again, 3, true, { insert: true });
     expect(moved[4]).toMatchObject({ kind: 'break', minutes: 2, addon: true });
   });
+  it('sem intervalos normais, o intervalo do add-on muda de lugar e não sobra no antigo', () => {
+    const saved: StructureLevel[] = [
+      level(50),
+      level(100),
+      level(200),
+      { ...pause, minutes: 15, addon: true },
+      level(400),
+    ];
+    const moved = markAddonBreak(saved, 1, true, { insert: true, moveExisting: true });
+    expect(moved.filter((l) => l.kind === 'break')).toHaveLength(1);
+    expect(moved[1]).toMatchObject({ kind: 'break', addon: true, minutes: 15 });
+  });
   it('sem intervalo do add-on antes, usa os minutos pedidos', () => {
     const plain = [level(50), level(100), level(200)];
     expect(markAddonBreak(plain, 1, true, { insert: true, minutes: 15 })[1]).toMatchObject({ minutes: 15 });

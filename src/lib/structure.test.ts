@@ -191,3 +191,16 @@ describe('placeBreaks', () => {
     expect(breakAfter(none.levels)).toEqual([3]);
   });
 });
+
+describe('intervalo do add-on sem intervalos normais', () => {
+  it('com add-on: um intervalo só, marcado para andar junto com o fim do rebuy', () => {
+    const s = generateStructure({ ...base, breakEveryMinutes: null, addon: { enabled: true } });
+    const breaks = s.levels.filter((l) => l.kind === 'break');
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]).toMatchObject({ addon: true, addedForAddon: true });
+  });
+  it('sem add-on: nenhum intervalo', () => {
+    const s = generateStructure({ ...base, breakEveryMinutes: null, addon: { enabled: false } });
+    expect(s.levels.some((l) => l.kind === 'break')).toBe(false);
+  });
+});

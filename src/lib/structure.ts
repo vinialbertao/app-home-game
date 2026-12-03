@@ -229,7 +229,9 @@ export function generateStructure(input: StructureInput): Structure {
     previousBigBlind = bigBlind;
 
     const isLast = i === totalLevels;
-    const addonBreak = rebuyUntilLevel !== null && i === rebuyUntilLevel;
+    // Intervalo do add-on: só quando tem add-on. Se ele não coincide com um intervalo normal, fica marcado como
+    // "criado para o add-on" e anda junto quando o host muda até que nível vai o rebuy.
+    const addonBreak = input.addon.enabled && rebuyUntilLevel !== null && i === rebuyUntilLevel;
     const regularBreak = breakEvery !== null && i % levelsPerBreak === 0;
     if (!isLast && (addonBreak || regularBreak)) {
       // Color up: some a menor ficha quando o próximo small blind já usa a próxima cor
@@ -242,7 +244,13 @@ export function generateStructure(input: StructureInput): Structure {
         colorUp = `Trocar as fichas ${current.color} (${current.value}) por ${next.color} (${next.value})`;
         minChipIndex++;
       }
-      levels.push({ kind: 'break', minutes: breakMinutes, colorUp, addon: addonBreak && input.addon.enabled });
+      levels.push({
+        kind: 'break',
+        minutes: breakMinutes,
+        colorUp,
+        addon: addonBreak,
+        ...(addonBreak && !regularBreak ? { addedForAddon: true } : {}),
+      });
     }
   }
 
@@ -288,7 +296,12 @@ export function placeBreaks(
       texts.push(colorUps[pending].text);
       pending++;
     }
-    result.push({ kind: 'break', minutes: breakMinutes, colorUp: texts.length ? texts.join('; ') : null, addon: false });
+    result.push({
+      kind: 'break',
+      minutes: breakMinutes,
+      colorUp: texts.length ? texts.join('; ') : null,
+      addon: false,
+    });
   });
   return result;
 }

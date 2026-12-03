@@ -272,6 +272,8 @@ Decisões tomadas:
 - Ajustes do teste da 5c (03/12):
   - Com add-on sempre há o intervalo do add-on, mesmo escolhendo "sem intervalos". Ele não tem "Remover" (sai com
     "Sem add-on"), mas os minutos são editáveis e ficam guardados quando a lista de níveis é refeita.
+  - Sem intervalos, existe um intervalo só (o do add-on), que anda junto com "Rebuy e atrasados até o nível":
+    não sobra intervalo no lugar antigo. Sem add-on e sem intervalos, a lista não tem intervalo nenhum.
   - Na primeira tela, sem intervalos e com add-on, o campo vira "Minutos do intervalo do add-on".
   - Na tela da estrutura, jogadores, buy-in, rebuy, add-on e intervalos aparecem num resumo, com "Mudar" para editar.
   - "Quem vai jogar?" abre com ninguém marcado.

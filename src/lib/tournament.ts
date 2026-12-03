@@ -66,11 +66,20 @@ export function markAddonBreak(
   levels: StructureLevel[],
   untilLevel: number | null,
   addonEnabled: boolean,
-  { insert = false, minutes }: { insert?: boolean; minutes?: number } = {},
+  {
+    insert = false,
+    minutes,
+    moveExisting = false,
+  }: {
+    insert?: boolean;
+    minutes?: number;
+    /** Sem intervalos normais: o intervalo do add-on que já existe (mesmo o salvo) muda de lugar em vez de sobrar. */
+    moveExisting?: boolean;
+  } = {},
 ): StructureLevel[] {
   const previous = levels.find((level) => level.kind === 'break' && level.addon);
   const cleaned = levels
-    .filter((level) => !(level.kind === 'break' && level.addedForAddon))
+    .filter((level) => !(level.kind === 'break' && (level.addedForAddon || (moveExisting && level.addon))))
     .map((level) => (level.kind === 'break' ? { ...level, addon: false } : level));
   if (!addonEnabled || untilLevel === null) return cleaned;
 

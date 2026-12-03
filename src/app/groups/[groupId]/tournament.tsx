@@ -335,7 +335,10 @@ function DraftEditor({
       const next = { ...current.settings, ...changes };
       return {
         settings: next,
-        levels: markAddonBreak(current.levels, next.rebuy.untilLevel, next.addon.enabled, { insert: true }),
+        levels: markAddonBreak(current.levels, next.rebuy.untilLevel, next.addon.enabled, {
+          insert: true,
+          moveExisting: noRegularBreaks(next),
+        }),
       };
     });
   }
@@ -347,9 +350,7 @@ function DraftEditor({
         update(current.levels),
         current.settings.rebuy.untilLevel,
         current.settings.addon.enabled,
-        {
-          insert: true,
-        },
+        { insert: true, moveExisting: noRegularBreaks(current.settings) },
       ),
     }));
   }
@@ -788,6 +789,11 @@ function LevelRow({
       ) : null}
     </View>
   );
+}
+
+/** "Sem intervalos": o único intervalo da lista é o do add-on, que anda junto com o fim do rebuy. */
+function noRegularBreaks(settings: TournamentSettings): boolean {
+  return (settings.breaks ?? DEFAULT_BREAKS).everyMinutes === null;
 }
 
 /** Uma linha com o que foi escolhido na primeira tela (jogadores, buy-in, rebuy, add-on e intervalos). */
