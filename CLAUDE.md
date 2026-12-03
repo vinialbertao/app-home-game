@@ -276,6 +276,7 @@ Decisões tomadas:
     não sobra intervalo no lugar antigo. Sem add-on e sem intervalos, a lista não tem intervalo nenhum.
   - Na primeira tela, sem intervalos e com add-on, o campo vira "Minutos do intervalo do add-on".
   - Na tela da estrutura, jogadores, buy-in, rebuy, add-on e intervalos aparecem num resumo, com "Mudar" para editar.
+  - Na tela da estrutura, a lista de níveis mostra só as 5 primeiras linhas, com "Ver todos" para abrir o resto.
   - "Quem vai jogar?" abre com ninguém marcado.
   - Teclados só de números no iPhone têm uma barra com "OK" para fechar (`TextField`).
   - Atrasado: o host escolhe a mesa; já vem marcada a com menos gente e, se empatar, ele escolhe.

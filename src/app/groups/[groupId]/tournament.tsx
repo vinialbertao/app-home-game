@@ -63,6 +63,9 @@ const toBreakEvery = (minutes: number | null): BreakEvery =>
   minutes === null ? 'none' : (BREAK_OPTIONS.find((o) => o.value === String(minutes))?.value ?? '60');
 const fromBreakEvery = (value: BreakEvery): number | null => (value === 'none' ? null : Number(value));
 
+/** Quantas linhas da lista de níveis aparecem antes de tocar em "Ver todos". */
+const LEVELS_PREVIEW = 5;
+
 type Editing = { draft: TournamentDraft; warnings: string[]; savedId: string | null; name: string };
 
 /**
@@ -324,6 +327,8 @@ function DraftEditor({
   const [openRow, setOpenRow] = useState<number | null>(null);
   // Jogadores, buy-in, rebuy, add-on e intervalos já vieram da primeira tela: aqui ficam num resumo.
   const [editEntries, setEditEntries] = useState(false);
+  // A lista de níveis começa resumida (só os primeiros) para a tela não ficar enorme.
+  const [showAllLevels, setShowAllLevels] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
 
   const { settings, levels } = draft;
@@ -391,11 +396,13 @@ function DraftEditor({
       ];
     });
     setOpenRow(levels.length);
+    setShowAllLevels(true);
   }
 
   function addBreak() {
     setLevels((current) => [...current, { kind: 'break', minutes: 10, colorUp: null, addon: false }]);
     setOpenRow(levels.length);
+    setShowAllLevels(true);
   }
 
   const kitCheck = checkKit(kit, settings);
@@ -605,20 +612,32 @@ function DraftEditor({
         <AppText variant="caption">
           {levelCount} níveis · {Math.round(structureMinutes(levels) / 6) / 10} horas no total. Toque para editar.
         </AppText>
-        {levels.map((level, i) => (
-          <LevelRow
-            key={i}
-            level={level}
-            number={numbers[i]}
-            open={openRow === i}
-            onToggle={() => setOpenRow(openRow === i ? null : i)}
-            onChange={(next) => setLevels((current) => current.map((l, j) => (j === i ? next : l)))}
-            onRemove={() => {
-              setLevels((current) => current.filter((_, j) => j !== i));
+        {levels.map((level, i) =>
+          !showAllLevels && i >= LEVELS_PREVIEW ? null : (
+            <LevelRow
+              key={i}
+              level={level}
+              number={numbers[i]}
+              open={openRow === i}
+              onToggle={() => setOpenRow(openRow === i ? null : i)}
+              onChange={(next) => setLevels((current) => current.map((l, j) => (j === i ? next : l)))}
+              onRemove={() => {
+                setLevels((current) => current.filter((_, j) => j !== i));
+                setOpenRow(null);
+              }}
+            />
+          ),
+        )}
+        {levels.length > LEVELS_PREVIEW ? (
+          <Button
+            title={showAllLevels ? 'Mostrar menos' : `Ver todos (mais ${levels.length - LEVELS_PREVIEW})`}
+            variant="ghost"
+            onPress={() => {
+              setShowAllLevels(!showAllLevels);
               setOpenRow(null);
             }}
           />
-        ))}
+        ) : null}
         <View style={styles.row}>
           <View style={styles.flex}>
             <Button title="+ Nível" variant="secondary" onPress={addLevel} />
