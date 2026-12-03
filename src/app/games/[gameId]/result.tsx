@@ -124,6 +124,11 @@ function ResultView({ game, deal }: { game: CashGame; deal: boolean }) {
     <Screen
       footer={
         <>
+          <Button
+            title="Voltar para o grupo"
+            variant={allDone ? 'primary' : 'secondary'}
+            onPress={() => router.dismissTo({ pathname: '/groups/[groupId]', params: { groupId: game.groupId } })}
+          />
           <Button title="Mandar resultado no WhatsApp" variant="secondary" onPress={shareSummary} />
           {game.isHost && !anyMarked ? (
             <Button title="Reabrir torneio" variant="ghost" onPress={confirmReopen} loading={reopen.isPending} />

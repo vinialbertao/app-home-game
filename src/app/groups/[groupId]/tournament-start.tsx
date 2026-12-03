@@ -110,7 +110,12 @@ function PickPlayers({
         hostPlayerId: hostPlayer?.id ?? null,
       },
       {
-        onSuccess: (gameId) => router.replace({ pathname: '/games/[gameId]/tournament', params: { gameId } }),
+        onSuccess: (gameId) => {
+          // Volta até a tela do grupo e abre o torneio por cima dela: o "voltar" do torneio leva ao grupo, nunca
+          // para as telas de criar o torneio.
+          router.dismissTo({ pathname: '/groups/[groupId]', params: { groupId } });
+          router.push({ pathname: '/games/[gameId]/tournament', params: { gameId } });
+        },
         onError: (e) => setError(e.message),
       },
     );

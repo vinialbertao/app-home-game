@@ -103,7 +103,8 @@ function DealForm({ game }: { game: TournamentGame }) {
               .filter((r) => alive.some((a) => a.id === r.id))
               .map((r) => ({ gamePlayerId: r.id, position: r.position, prizeCents: r.prizeCents })),
             {
-              onSuccess: () => router.replace({ pathname: '/games/[gameId]/result', params: { gameId: game.id } }),
+              // A tela do torneio vê que terminou e abre o resultado no lugar dela.
+              onSuccess: () => router.back(),
               onError: (e) => setError(e.message),
             },
           ),

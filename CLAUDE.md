@@ -219,14 +219,14 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
 - [x] Fase 2 — Banco de dados: 17 tabelas, RLS testado (36 verificações), cliente no app; "Conectado ao servidor" conferido no iPhone em 24/11
 - [x] Fase 3 — Login, grupos, convite por código, jogadores (ligar conta), kit e Meus dados com foto; testada no iPhone com duas contas em 25/11
 - [x] Fase 4 — Cash game: config, mesa, contagem (cada um no seu celular), conferência, acerto com Pix, excluir jogo; testada com dois celulares em 25/11
-- [ ] Fase 5 — Torneio com várias mesas: 5a, 5b, 5c e 5c+ testadas no iPhone; falta a 5d
+- [x] Fase 5 — Torneio com várias mesas: 5a, 5b, 5c, 5c+ e 5d testadas no iPhone; concluída em 03/12
   - [x] 5a — Gerador da estrutura (stack, níveis, intervalo a cada X horas, color up, premiação, relógio da jogada, salvar no grupo); testada no iPhone em 25/11
   - [x] 5b — Mesas (sorteio, dealer, Começar torneio, Rebuy e Caiu, balanceamento, desfazer mesa, mesa final); testada no iPhone em 26/11
   - [x] 5c — Torneio ao vivo (relógio dos níveis, add-on, atrasado, premiação ao vivo, alertas, relógio da jogada em tempo real, troca de mesa); testada com dois celulares em 03/12
   - [x] 5c+ — Contagem de fichas e ranking (opcional na estrutura), torneio sem duração (o host escolhe o tempo do
     nível); testada com dois celulares em 03/12
-  - [ ] 5d — Resultado (campeão, acordo na mesa final, classificação, acerto via host, WhatsApp, reabrir, histórico):
-    construída em 03/12; falta testar no iPhone
+  - [x] 5d — Resultado (campeão, acordo na mesa final, classificação, acerto via host, WhatsApp, reabrir, histórico);
+    testada com dois celulares em 03/12
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
 - [ ] Fase 7 — Testes e distribuição
@@ -325,6 +325,8 @@ Decisões tomadas:
   (atalhos "Dividir igual" e "Pelas fichas" com a contagem ligada); quem já caiu fica com o prêmio da posição e quem
   leva mais fica em 1º. Acerto via host, com o nome do host criado na lista se ele não tiver. O host reabre enquanto
   ninguém marcou pagamento. Meus dados mostra o histórico de cash e torneio com o saldo de cada um.
+  O torneio abre por cima da tela do grupo (ao começar, o app volta até o grupo e abre o torneio): o "voltar" nunca
+  leva para as telas de criar o torneio. O resultado tem "Voltar para o grupo" (03/12).
 - Nome do app: **Mesa Final** (03/12).
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",
