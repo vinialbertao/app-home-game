@@ -1,9 +1,22 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, DeleteGameButton, FormMessage, LoadingState, Screen } from '@/components';
+import {
+  AppText,
+  Button,
+  Card,
+  DeleteGameButton,
+  FormMessage,
+  LevelClock,
+  LoadingState,
+  PrizeEditor,
+  Screen,
+} from '@/components';
+import { speak, useKeepScreenOn, useNow, useOnChange, useVoiceSetting, vibrate } from '@/hooks/tournamentAlerts';
+import { clockState, isAddonBreak, levelAnnouncement } from '@/lib/clock';
 import { formatBRL } from '@/lib/money';
+import { checkPrizePercents, prizeAmounts } from '@/lib/prizes';
 import {
   applyMoves,
   drawFinalTable,
@@ -18,6 +31,9 @@ import { canRebuyMore, rebuyOpen } from '@/lib/tournament';
 import {
   spentCents,
   useBeginTournament,
+  useClockControl,
+  useRegisterAddon,
+  useUpdatePrizePercents,
   toSeatedTables,
   usePlayerBusted,
   useSetSeating,
@@ -29,8 +45,8 @@ import {
 import { colors, minTouchSize, radius, spacing } from '@/theme';
 
 /**
- * Torneio, parte 5b: mesas sorteadas, dealer de cada mesa, botão "Caiu" (rebuy ou eliminação),
- * balanceamento, desfazer mesa e mesa final. O relógio dos níveis entra na 5c.
+ * Torneio em jogo: relógio dos níveis (5c), mesas sorteadas, dealer de cada mesa, Rebuy / Caiu / Add-on,
+ * balanceamento, desfazer mesa, mesa final, premiação ao vivo e alertas (voz, vibração, tela ligada).
  */
 export default function TournamentGameScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
@@ -51,6 +67,12 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   const busted = usePlayerBusted(game);
   const undo = useUndoElimination(game);
   const begin = useBeginTournament(game);
+  const clock = useClockControl(game);
+  const addon = useRegisterAddon(game);
+  const prizes = useUpdatePrizePercents(game);
+  const [voiceOn, setVoiceOn] = useVoiceSetting(game.isHost);
+  const [editingPrizes, setEditingPrizes] = useState<number[] | null>(null);
+  const now = useNow();
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
 
   const byId = new Map(game.players.map((p) => [p.id, p]));
@@ -62,7 +84,54 @@ function TournamentTables({ game }: { game: TournamentGame }) {
     .sort((a, b) => a.eliminatedPosition! - b.eliminatedPosition!);
   const hostGamePlayerId = game.players.find((p) => p.profileId === game.hostId)?.id ?? null;
   const maxSeats = game.settings.maxSeats;
-  const openRebuy = rebuyOpen(game.settings, game.levels, game.currentLevel);
+  const state =
+    game.status === 'live'
+      ? clockState({
+          levels: game.levels,
+          currentLevel: game.currentLevel,
+          levelStartedAt: game.levelStartedAt ? Date.parse(game.levelStartedAt) : null,
+          pausedAt: game.pausedAt ? Date.parse(game.pausedAt) : null,
+          now,
+        })
+      : null;
+  const openRebuy = rebuyOpen(game.settings, game.levels, state?.position ?? game.currentLevel);
+  const inAddonBreak = isAddonBreak(state);
+  const iAmDealer = tables.some((t) => t.dealerId !== null && t.dealerId === game.myGamePlayerId);
+
+  // O tempo do nível acabou: o celular do host grava o novo nível (os outros já mostram calculado).
+  const { mutate: clockMutate, isPending: clockBusy } = clock;
+  const syncPosition = state?.position ?? null;
+  const syncStart = state?.startedAt ?? null;
+  useEffect(() => {
+    if (!game.isHost || syncPosition === null || syncStart === null || clockBusy) return;
+    if (syncPosition !== game.currentLevel) clockMutate({ kind: 'sync', position: syncPosition, startedAt: syncStart });
+  }, [game.isHost, game.currentLevel, syncPosition, syncStart, clockBusy, clockMutate]);
+
+  // Alertas: novo nível (voz + vibração), último minuto, rebuy e add-on falados.
+  useOnChange(syncPosition, (position) => {
+    if (position === null || !state) return;
+    vibrate('level');
+    if (voiceOn) speak(levelAnnouncement(state.level, state.levelNumber, game.settings.rebuy.untilLevel));
+  });
+  const lastMinute =
+    state && !state.paused && state.level.kind === 'level' && state.next && state.remainingMs <= 60_000
+      ? state.position
+      : null;
+  useOnChange(lastMinute, (value) => {
+    if (value === null) return;
+    vibrate('warning');
+    if (voiceOn) speak('Falta um minuto para os blinds subirem.');
+  });
+  const extraBuyins = game.players.flatMap((p) =>
+    p.buyins.filter((b) => b.kind !== 'buyin').map((b) => ({ ...b, name: p.name })),
+  );
+  useOnChange(extraBuyins.length, (count, previous) => {
+    if (count <= previous || !voiceOn) return;
+    const newest = [...extraBuyins].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+    if (newest) speak(`${newest.name} fez ${newest.kind === 'addon' ? 'add-on' : 'rebuy'}.`);
+  });
+
+  useKeepScreenOn(game.status === 'live' && (game.isHost || iAmDealer));
 
   // Sorteios das sugestões com semente fixa para o estado atual: não mudam a cada atualização da tela.
   const seed = alive.length * 97 + tables.length * 13 + out.length;
@@ -157,6 +226,44 @@ function TournamentTables({ game }: { game: TournamentGame }) {
     );
   }
 
+  function confirmAddon(player: TournamentPlayer) {
+    Alert.alert(
+      `Add-on de ${player.name}?`,
+      `${formatBRL(game.settings.addon.cents)} e ${game.settings.addon.chips} fichas a mais. Só dá um por pessoa.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Registrar add-on',
+          onPress: () =>
+            addon.mutate(player.id, {
+              onSuccess: () => setMessage({ text: `Add-on de ${player.name} registrado.`, tone: 'success' }),
+              onError: fail,
+            }),
+        },
+      ],
+    );
+  }
+
+  function clockGoto(position: number, label: string) {
+    Alert.alert(label, 'O tempo do nível começa de novo agora.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Confirmar', onPress: () => clock.mutate({ kind: 'goto', position }, { onError: fail }) },
+    ]);
+  }
+
+  function savePrizes() {
+    if (!editingPrizes) return;
+    const problem = checkPrizePercents(editingPrizes);
+    if (problem) return setMessage({ text: problem, tone: 'error' });
+    prizes.mutate(editingPrizes, {
+      onSuccess: () => {
+        setEditingPrizes(null);
+        setMessage({ text: 'Premiação atualizada.', tone: 'success' });
+      },
+      onError: fail,
+    });
+  }
+
   function confirmRebuy(player: TournamentPlayer) {
     Alert.alert(
       `Rebuy de ${player.name}?`,
@@ -224,6 +331,32 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   return (
     <Screen>
       <Stack.Screen options={{ title: alive.length > 1 ? `Torneio · ${alive.length} jogando` : 'Torneio' }} />
+
+      {state ? (
+        <LevelClock
+          state={state}
+          canGoBack={state.position > 1}
+          controls={
+            game.isHost
+              ? {
+                  busy: clock.isPending,
+                  onPause: () => clock.mutate({ kind: 'pause' }, { onError: fail }),
+                  onResume: () => clock.mutate({ kind: 'resume' }, { onError: fail }),
+                  onPrevious: () => clockGoto(state.position - 1, 'Voltar um nível?'),
+                  onNext: () => clockGoto(state.position + 1, 'Pular para o próximo?'),
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      {game.status === 'live' ? (
+        <Button
+          title={voiceOn ? 'Voz neste celular: ligada' : 'Voz neste celular: desligada'}
+          variant="ghost"
+          compact
+          onPress={() => setVoiceOn(!voiceOn)}
+        />
+      ) : null}
 
       {/* Meu resumo */}
       {me ? (
@@ -350,6 +483,9 @@ function TournamentTables({ game }: { game: TournamentGame }) {
                     </AppText>
                     {rebuys > 0 ? <AppText variant="caption">{rebuys} rebuy</AppText> : null}
                   </View>
+                  {controls && inAddonBreak && !player.buyins.some((b) => b.kind === 'addon') ? (
+                    <Button title="Add-on" variant="secondary" compact onPress={() => confirmAddon(player)} />
+                  ) : null}
                   {controls && openRebuy && canRebuyMore(game.settings, rebuys) ? (
                     <Button title="Rebuy" variant="secondary" compact onPress={() => confirmRebuy(player)} />
                   ) : null}
@@ -397,13 +533,54 @@ function TournamentTables({ game }: { game: TournamentGame }) {
         </Card>
       ) : null}
 
+      {game.isHost && openRebuy && game.status !== 'finished' ? (
+        <Button
+          title="Adicionar quem chegou atrasado"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/games/[gameId]/late-player', params: { gameId: game.id } })}
+        />
+      ) : null}
+
       <Card>
-        <AppText variant="caption">Arrecadado até agora</AppText>
+        <AppText variant="heading">Premiação</AppText>
+        <AppText variant="caption">Arrecadado até agora (buy-ins, rebuys e add-ons)</AppText>
         <AppText variant="number" style={styles.gold}>
           {formatBRL(totalIn)}
         </AppText>
+        {editingPrizes ? (
+          <>
+            <PrizeEditor percents={editingPrizes} pool={totalIn} onChange={setEditingPrizes} />
+            <Button title="Salvar premiação" onPress={savePrizes} loading={prizes.isPending} />
+            <Button title="Cancelar" variant="ghost" onPress={() => setEditingPrizes(null)} />
+          </>
+        ) : (
+          <>
+            {prizeAmounts(totalIn, game.settings.prizePercents).map((amount, i) => (
+              <View key={i} style={styles.row}>
+                <AppText style={styles.flex}>
+                  {i + 1}º lugar · {game.settings.prizePercents[i]}%
+                </AppText>
+                <AppText variant="number" style={styles.gold}>
+                  {formatBRL(amount)}
+                </AppText>
+              </View>
+            ))}
+            {game.isHost ? (
+              <Button
+                title="Mudar a premiação"
+                variant="secondary"
+                compact
+                onPress={() => setEditingPrizes([...game.settings.prizePercents])}
+              />
+            ) : null}
+          </>
+        )}
         <AppText variant="caption">
-          {openRebuy ? 'Período de rebuy aberto.' : 'Período de rebuy encerrado: quem cair é eliminado.'}
+          {openRebuy
+            ? 'Período de rebuy aberto.'
+            : inAddonBreak
+              ? 'Intervalo do add-on.'
+              : 'Período de rebuy encerrado: quem cair é eliminado.'}
         </AppText>
       </Card>
 

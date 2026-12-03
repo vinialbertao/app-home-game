@@ -45,9 +45,12 @@ src/app/            telas (Expo Router: cada arquivo é uma rota)
   games/[gameId]/settlement.tsx    Acerto: resultado, Pix (pix/[settlementId] = QR), Paguei/Recebi, resumo
   groups/[groupId]/tournament.tsx  Torneio: gerar/editar a estrutura (5a) e estruturas salvas do grupo
   groups/[groupId]/tournament-start.tsx  Quem vai jogar, lugares por mesa, sortear (cria o torneio)
-  games/[gameId]/tournament.tsx    Torneio em jogo: mesas, dealer, "Caiu", balanceamento, mesa final
+  games/[gameId]/tournament.tsx    Torneio em jogo: relógio dos níveis, mesas, dealer, Rebuy/Caiu/Add-on, balanceamento,
+                                   mesa final, premiação ao vivo, voz e vibração
+  games/[gameId]/late-player.tsx   Quem chegou atrasado (da lista do grupo ou nome novo)
   profile.tsx       Meus dados (foto, nome, ID, Pix, histórico)
 src/components/     componentes visuais reutilizáveis (importe de '@/components')
+src/hooks/          hooks de aparelho: voz, vibração, tela ligada, relógio da tela (tournamentAlerts.ts)
 src/lib/            regras e cálculos puros, sem React e sem Supabase, sempre com testes
 src/services/       acesso ao Supabase: um arquivo por assunto (auth, profile, groups, players, kits, games), com hooks do TanStack Query
 src/theme/          cores, espaçamentos, raios e tipografia
@@ -136,6 +139,13 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   `player_busted(gp, rebuy)` ("Caiu": host ou dealer da mesa do jogador; rebuy só com `private.rebuy_open`),
   `undo_elimination` (só a última). `tables.dealer_game_player_id`; quem é eliminado deixa de ser dealer (trigger).
   `games.current_level` = posição na lista de níveis contando intervalos. Lógica das mesas em `src/lib/seating.ts`.
+- Relógio do torneio: `src/lib/clock.ts` calcula o nível pelo que está no banco (`current_level`, `level_started_at`,
+  `paused_at`) e anda sozinho quando o tempo acaba; o celular do host grava a nova posição (`useClockControl`
+  'sync'). Pausar grava `paused_at`; continuar empurra `level_started_at` o tempo que ficou pausado.
+  `register_addon` (host ou dealer; só no intervalo do add-on = `private.addon_break_position`; um por pessoa) e
+  `add_late_player(game, player_id | name)` (só o host, só com `rebuy_open`; nome novo entra na lista do grupo).
+- O projeto do Supabase é do plano grátis: depois de 7 dias sem uso ele pausa sozinho e o app não conecta. Para
+  voltar: painel do Supabase → projeto → "Restore project" (ou pedir ao Claude, que restaura pelo MCP).
 - Status do cash: `live` (mesa) → `counting` (contagem/conferência) → `finished` (acerto salvo).
 - Blinds dos níveis são em fichas, não em reais. Dinheiro no banco é sempre `bigint` em centavos (`*_cents`).
 

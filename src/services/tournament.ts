@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import type { Cents } from '@/lib/money';
-import { drawSeats, type SeatedTable } from '@/lib/seating';
+import { drawSeats, seatBack, type SeatedTable } from '@/lib/seating';
 import type { StructureLevel } from '@/lib/structure';
 import type { TournamentDraft, TournamentSettings } from '@/lib/tournament';
 
@@ -282,6 +282,95 @@ export function useBeginTournament(game: { id: string; groupId: string }) {
         .eq('status', 'setup')
         .select('id');
       if (error || !data?.length) throw new Error('Não foi possível começar. Só o host começa o torneio.');
+    },
+    onSuccess: () => invalidate(game),
+  });
+}
+
+type ClockAction =
+  | { kind: 'pause' }
+  | { kind: 'resume' }
+  /** Vai para a posição `position` da lista (pular, voltar), começando agora. */
+  | { kind: 'goto'; position: number }
+  /** Grava a posição que o relógio já calculou (o tempo acabou e passou para o próximo). */
+  | { kind: 'sync'; position: number; startedAt: number };
+
+/** Controles do relógio dos níveis (só o host). O relógio é sempre calculado a partir do que fica no banco. */
+export function useClockControl(game: Pick<TournamentGame, 'id' | 'groupId' | 'pausedAt' | 'levelStartedAt'>) {
+  return useMutation({
+    mutationFn: async (action: ClockAction) => {
+      const now = Date.now();
+      let changes: { current_level?: number; level_started_at?: string; paused_at?: string | null };
+      if (action.kind === 'pause') {
+        changes = { paused_at: new Date(now).toISOString() };
+      } else if (action.kind === 'resume') {
+        // O tempo parado não conta: o começo do nível anda para frente o quanto ficou pausado.
+        const pausedFor = game.pausedAt ? now - Date.parse(game.pausedAt) : 0;
+        const started = game.levelStartedAt ? Date.parse(game.levelStartedAt) + pausedFor : now;
+        changes = { paused_at: null, level_started_at: new Date(started).toISOString() };
+      } else if (action.kind === 'goto') {
+        changes = {
+          current_level: action.position,
+          level_started_at: new Date(now).toISOString(),
+          paused_at: game.pausedAt ? new Date(now).toISOString() : null,
+        };
+      } else {
+        changes = { current_level: action.position, level_started_at: new Date(action.startedAt).toISOString() };
+      }
+      const { data, error } = await getSupabase().from('games').update(changes).eq('id', game.id).select('id');
+      if (error || !data?.length) throw new Error('Só o host mexe no relógio.');
+    },
+    onSuccess: () => invalidate(game),
+  });
+}
+
+/** Add-on (só no intervalo do add-on, um por pessoa). Host ou dealer da mesa do jogador. */
+export function useRegisterAddon(game: { id: string; groupId: string }) {
+  return useMutation({
+    mutationFn: async (gamePlayerId: string) => {
+      const { error } = await getSupabase().rpc('register_addon', { p_game_player_id: gamePlayerId });
+      if (error) {
+        if (error.message.includes('já fez o add-on')) throw new Error('Esse jogador já fez o add-on.');
+        if (error.message.includes('intervalo do add-on')) throw new Error('O add-on é só no intervalo do add-on.');
+        throw new Error('Não foi possível registrar o add-on.');
+      }
+    },
+    onSuccess: () => invalidate(game),
+  });
+}
+
+/** Atrasado: alguém da lista do grupo (playerId) ou um nome novo (name). Senta na mesa com menos gente. */
+export function useAddLatePlayer(game: TournamentGame) {
+  return useMutation({
+    mutationFn: async (who: { playerId: string } | { name: string }) => {
+      const { data: gamePlayerId, error } = await getSupabase().rpc(
+        'add_late_player',
+        'playerId' in who
+          ? { p_game_id: game.id, p_player_id: who.playerId }
+          : { p_game_id: game.id, p_name: who.name },
+      );
+      if (error) {
+        if (error.message.includes('Não entra mais'))
+          throw new Error('O período de rebuy acabou: não entra mais ninguém.');
+        if (error.message.includes('já está no torneio')) throw new Error('Esse jogador já está no torneio.');
+        throw new Error('Não foi possível adicionar o jogador.');
+      }
+      await setSeating(game.id, seatBack(toSeatedTables(game), gamePlayerId, game.settings.maxSeats));
+    },
+    onSuccess: () => {
+      invalidate(game);
+      queryClient.invalidateQueries({ queryKey: queryKeys.players(game.groupId) });
+    },
+  });
+}
+
+/** Muda as porcentagens da premiação durante o torneio (só o host). */
+export function useUpdatePrizePercents(game: TournamentGame) {
+  return useMutation({
+    mutationFn: async (prizePercents: number[]) => {
+      const settings = { ...game.settings, prizePercents } as unknown as Json;
+      const { data, error } = await getSupabase().from('games').update({ settings }).eq('id', game.id).select('id');
+      if (error || !data?.length) throw new Error('Só o host muda a premiação.');
     },
     onSuccess: () => invalidate(game),
   });

@@ -11,13 +11,14 @@ import {
   LoadingState,
   MoneyField,
   NumberField,
+  PrizeEditor,
   Screen,
   SegmentedControl,
   TextField,
 } from '@/components';
 import { formatChipValue } from '@/lib/kit';
 import { formatBRL, type Cents } from '@/lib/money';
-import { checkPrizePercents, defaultPrizePercents, prizeAmounts } from '@/lib/prizes';
+import { checkPrizePercents } from '@/lib/prizes';
 import {
   checkStructure,
   generateStructure,
@@ -602,7 +603,7 @@ function DraftEditor({
       </View>
 
       {/* Premiação */}
-      <PrizeEditor
+      <PrizeCard
         percents={settings.prizePercents}
         pool={pool}
         onChange={(prizePercents) => setSettings({ prizePercents })}
@@ -757,52 +758,16 @@ function LevelRow({
   );
 }
 
-function PrizeEditor({
-  percents,
-  pool,
-  onChange,
-}: {
-  percents: number[];
-  pool: Cents;
-  onChange: (p: number[]) => void;
-}) {
-  const problem = checkPrizePercents(percents);
-  const amounts = problem ? null : prizeAmounts(pool, percents);
-  const setPlaces = (places: number) => onChange(defaultPrizePercents(Math.max(1, places)));
-
+function PrizeCard({ percents, pool, onChange }: { percents: number[]; pool: Cents; onChange: (p: number[]) => void }) {
   return (
     <Card>
       <AppText variant="heading">Premiação</AppText>
-      <AppText variant="caption">
-        Valores com {formatBRL(pool)} (só os buy-ins). No torneio, rebuys e add-ons aumentam o prêmio. Dá para mudar a
-        premiação a qualquer momento, inclusive num acordo na mesa final.
-      </AppText>
-      <View style={styles.row}>
-        <Button title="−" variant="secondary" compact onPress={() => setPlaces(percents.length - 1)} />
-        <AppText variant="label" style={styles.flexCenter}>
-          {percents.length} {percents.length === 1 ? 'premiado' : 'premiados'}
-        </AppText>
-        <Button title="+" variant="secondary" compact onPress={() => setPlaces(percents.length + 1)} />
-      </View>
-      {percents.map((percent, i) => (
-        <View key={`${percents.length}-${i}`} style={styles.row}>
-          <View style={styles.flex}>
-            <NumberField
-              label={`${i + 1}º lugar (%)`}
-              value={percent}
-              onChange={(n) => onChange(percents.map((p, j) => (j === i ? (n ?? 0) : p)))}
-            />
-          </View>
-          <AppText variant="number" style={[styles.gold, styles.prizeValue]}>
-            {amounts ? formatBRL(amounts[i]) : '—'}
-          </AppText>
-        </View>
-      ))}
-      {problem ? (
-        <AppText variant="caption" style={styles.warning}>
-          {problem}
-        </AppText>
-      ) : null}
+      <PrizeEditor
+        percents={percents}
+        pool={pool}
+        onChange={onChange}
+        note={`Valores com ${formatBRL(pool)} (só os buy-ins). No torneio, rebuys e add-ons aumentam o prêmio. Dá para mudar a premiação a qualquer momento, inclusive num acordo na mesa final.`}
+      />
     </Card>
   );
 }
