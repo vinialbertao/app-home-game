@@ -204,3 +204,19 @@ describe('intervalo do add-on sem intervalos normais', () => {
     expect(s.levels.some((l) => l.kind === 'break')).toBe(false);
   });
 });
+
+describe('blinds nunca passam do que existe em fichas', () => {
+  it('torneio longo com níveis curtos: a estrutura para quando a escada acaba, com aviso', () => {
+    const s = generateStructure({ ...base, players: 9, levelMinutes: 5, targetMinutes: 180, breakEveryMinutes: null });
+    const bbs = s.levels.flatMap((l) => (l.kind === 'level' ? [l.bigBlind] : []));
+    expect(Math.max(...bbs)).toBeLessThanOrEqual(s.expectedChipsInPlay * 2);
+    expect(s.levels[s.levels.length - 1].kind).toBe('level');
+    expect(s.warnings.some((w) => w.includes('chegam ao máximo'))).toBe(true);
+    expect(checkStructure(s.levels)).toEqual([]);
+  });
+  it('checkStructure recusa blind acima do máximo', () => {
+    expect(
+      checkStructure([{ kind: 'level', smallBlind: 2_048_000_000, bigBlind: 4_096_000_000, ante: 0, minutes: 5 }]),
+    ).toEqual(['Nível 1: os blinds passam do máximo (1.000.000.000).']);
+  });
+});

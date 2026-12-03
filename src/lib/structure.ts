@@ -126,10 +126,13 @@ function bigBlindLadder(smallestChip: number, max: number): number[] {
   return [...values].sort((a, b) => a - b);
 }
 
-/** Escolhe o próximo big blind: maior que o anterior, small blind múltiplo da menor ficha em jogo. */
-function pickBigBlind(ladder: number[], previous: number, target: number, minChip: number): number {
+/**
+ * Escolhe o próximo big blind: maior que o anterior, small blind múltiplo da menor ficha em jogo.
+ * null = a escada acabou (o big blind já passaria do dobro das fichas em jogo): a estrutura termina ali.
+ */
+function pickBigBlind(ladder: number[], previous: number, target: number, minChip: number): number | null {
   const options = ladder.filter((bb) => bb > previous && (bb / 2) % minChip === 0);
-  if (options.length === 0) return previous * 2;
+  if (options.length === 0) return null;
   return options.reduce((best, bb) =>
     Math.abs(Math.log(bb / target)) < Math.abs(Math.log(best / target)) ? bb : best,
   );
@@ -225,6 +228,7 @@ export function generateStructure(input: StructureInput): Structure {
   for (let i = 1; i <= totalLevels; i++) {
     const target = firstBigBlind * Math.pow(ratio, i - 1);
     const bigBlind = i === 1 ? firstBigBlind : pickBigBlind(ladder, previousBigBlind, target, kit[minChipIndex].value);
+    if (bigBlind === null) break;
     levels.push({ kind: 'level', smallBlind: bigBlind / 2, bigBlind, ante: 0, minutes: levelMinutes });
     previousBigBlind = bigBlind;
 
@@ -254,7 +258,17 @@ export function generateStructure(input: StructureInput): Structure {
     }
   }
 
-  return { startingStack, stack, levels, rebuyUntilLevel, expectedChipsInPlay, warnings };
+  // A escada de blinds acabou antes: tira um intervalo que tenha sobrado no fim e avisa.
+  while (levels.length > 0 && levels[levels.length - 1].kind === 'break') levels.pop();
+  const generated = levels.filter((l) => l.kind === 'level').length;
+  if (generated < levelCount) {
+    const hours = Math.round(structureMinutes(levels) / 6) / 10;
+    warnings.push(
+      `Os blinds chegam ao máximo no nível ${generated} (cerca de ${String(hours).replace('.', ',')} h). Para um torneio mais longo, use níveis mais demorados.`,
+    );
+  }
+  const until = rebuyUntilLevel === null ? null : Math.min(rebuyUntilLevel, Math.max(1, generated - 1));
+  return { startingStack, stack, levels, rebuyUntilLevel: until, expectedChipsInPlay, warnings };
 }
 
 /**
@@ -318,6 +332,11 @@ export function levelNumbers(levels: StructureLevel[]): (number | null)[] {
 }
 
 /** Confere uma estrutura editada à mão. Devolve a lista de problemas (vazia = tudo certo). */
+/** Maior blind que o banco aceita com folga (o limite de um inteiro é ~2,1 bilhões). */
+export const MAX_BLIND = 1_000_000_000;
+
+const formatThousands = (n: number) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
 export function checkStructure(levels: StructureLevel[]): string[] {
   const problems: string[] = [];
   const numbers = levelNumbers(levels);
@@ -332,6 +351,8 @@ export function checkStructure(levels: StructureLevel[]): string[] {
         problems.push(`${name}: os blinds precisam ser maiores que zero.`);
       else if (level.bigBlind < level.smallBlind) problems.push(`${name}: o big blind não pode ser menor que o small.`);
       if (level.ante < 0) problems.push(`${name}: o ante não pode ser negativo.`);
+      if (Math.max(level.smallBlind, level.bigBlind, level.ante) > MAX_BLIND)
+        problems.push(`${name}: os blinds passam do máximo (${formatThousands(MAX_BLIND)}).`);
     }
   });
   return problems;

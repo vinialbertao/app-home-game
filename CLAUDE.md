@@ -137,7 +137,9 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   O intervalo do add-on não é gravado: é o primeiro intervalo depois de `rebuy.untilLevel` (`markAddonBreak`).
   `settings.breaks` (`everyMinutes` null = sem intervalo, `minutes`) guarda "intervalo a cada"; mudar isso no
   editor refaz os intervalos com `placeBreaks` (color up vai junto) e depois `markAddonBreak`.
-  Gerador em `src/lib/structure.ts`, premiação em `src/lib/prizes.ts`.
+  Gerador em `src/lib/structure.ts`, premiação em `src/lib/prizes.ts`. O gerador para quando a escada de blinds
+  acaba (big blind até o dobro das fichas em jogo) e avisa; `checkStructure` recusa blind acima de 1 bilhão (o
+  banco guarda em `integer`).
 - Torneio em jogo: `start_tournament` (copia a estrutura escondida, cria jogo em `setup`, jogadores e buy-ins),
   `set_seating` (troca todos os lugares e dealers de uma vez; mesa que não vem fica inativa),
   `player_busted(gp, rebuy)` ("Caiu": host ou dealer da mesa do jogador; rebuy só com `private.rebuy_open`),

@@ -477,7 +477,7 @@ function DraftEditor({
         </Card>
       ) : null}
       {initial.warnings
-        .filter((w) => w.includes('stack ficou pequeno'))
+        .filter((w) => w.includes('stack ficou pequeno') || w.includes('chegam ao máximo'))
         .map((w) => (
           <Card key={w} style={styles.warningCard}>
             <AppText variant="label" style={styles.warning}>
