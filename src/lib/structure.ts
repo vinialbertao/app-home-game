@@ -22,10 +22,8 @@ export type StructureLevel =
 export type StructureInput = {
   players: number;
   kit: KitChip[];
-  /** Minutos de cada nível (ex.: 20). */
+  /** Minutos de cada nível (ex.: 20). O torneio dura o que precisar: não existe duração desejada. */
   levelMinutes: number;
-  /** Duração desejada do torneio inteiro, em minutos (ex.: 240). */
-  targetMinutes: number;
   /** De quanto em quanto tempo tem intervalo (padrão 60 min; null = sem intervalo) e quanto dura (padrão 10 min). */
   breakEveryMinutes?: number | null;
   breakMinutes?: number;
@@ -41,6 +39,8 @@ export type Structure = {
   rebuyUntilLevel: number | null;
   /** Total de fichas que o app espera em jogo (stacks + rebuys + add-ons previstos). */
   expectedChipsInPlay: number;
+  /** Minutos de cada nível. */
+  levelMinutes: number;
   warnings: string[];
 };
 
@@ -115,12 +115,14 @@ export function expectedRebuys(players: number, rebuy: StructureInput['rebuy']):
 
 /** Valores de big blind possíveis, em ordem: 2, 4, 6, 8, 10, 12, 16, 20, 24, 30... vezes a menor ficha / 2. */
 function bigBlindLadder(smallestChip: number, max: number): number[] {
+  // Valores "redondos" de big blind (1, 1,2, 1,5, 2, 2,5, 3, 4, 5, 6, 8 × 10ⁿ). Quem filtra pela ficha em jogo é
+  // pickBigBlind, então depois de uma troca de cor continuam existindo degraus como 800 e 1.200.
   const multipliers = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
   const values = new Set<number>();
-  for (let exp = 0; exp < 8; exp++) {
+  for (let exp = 0; exp < 10; exp++) {
     for (const m of multipliers) {
-      const value = Math.round(2 * smallestChip * m * 10 ** exp);
-      if (value <= max) values.add(value);
+      const value = Math.round(m * 10 ** exp);
+      if (value >= 2 * smallestChip && value <= max && value % 2 === 0) values.add(value);
     }
   }
   return [...values].sort((a, b) => a - b);
@@ -144,7 +146,6 @@ export function generateStructure(input: StructureInput): Structure {
   const players = Math.max(2, Math.round(input.players));
   const breakEvery = input.breakEveryMinutes === undefined ? 60 : input.breakEveryMinutes;
   const breakMinutes = input.breakMinutes ?? 10;
-  const levelMinutes = Math.max(1, Math.round(input.levelMinutes));
 
   if (kit.length < 2) {
     return {
@@ -153,6 +154,7 @@ export function generateStructure(input: StructureInput): Structure {
       levels: [],
       rebuyUntilLevel: null,
       expectedChipsInPlay: 0,
+      levelMinutes: input.levelMinutes,
       warnings: ['Cadastre o kit do torneio com pelo menos 2 cores de ficha.'],
     };
   }
@@ -193,6 +195,7 @@ export function generateStructure(input: StructureInput): Structure {
       levels: [],
       rebuyUntilLevel: null,
       expectedChipsInPlay: 0,
+      levelMinutes: input.levelMinutes,
       warnings: [`O kit não tem fichas suficientes para ${players} jogadores.`],
     };
   }
@@ -206,46 +209,42 @@ export function generateStructure(input: StructureInput): Structure {
   }
 
   // ---------- Níveis ----------
-  const breaksCount = breakEvery === null ? 0 : Math.floor(input.targetMinutes / (breakEvery + breakMinutes));
-  const playMinutes = Math.max(levelMinutes * 4, input.targetMinutes - breaksCount * breakMinutes);
-  const levelCount = Math.max(4, Math.round(playMinutes / levelMinutes));
-  // Sem intervalos, o período de rebuy continua sendo a primeira hora.
-  const levelsPerBreak = Math.max(1, Math.round((breakEvery ?? 60) / levelMinutes));
-  // Mais 3 níveis depois da duração desejada, para o torneio não "acabar a estrutura" se demorar.
-  const totalLevels = levelCount + 3;
-
+  // O torneio dura o que precisar: a escada de blinds sobe um degrau por nível (50, 100, 150, 200, 250, 300, 400…)
+  // até o big blind chegar a ~1/25 das fichas em jogo, e depois vêm 3 níveis de reserva.
+  const levelMinutes = Math.max(1, Math.round(input.levelMinutes));
   const expectedChipsInPlay = startingStack * (players + rebuys) + startingStack * Math.round(addons * 0.75);
   const firstBigBlind = 2 * smallest;
   const lastBigBlind = Math.max(firstBigBlind * 4, expectedChipsInPlay / 25);
-  const ratio = Math.pow(lastBigBlind / firstBigBlind, 1 / Math.max(1, levelCount - 1));
   const ladder = bigBlindLadder(smallest, expectedChipsInPlay * 2);
-
-  const rebuyUntilLevel = input.rebuy.enabled || input.addon.enabled ? Math.min(levelsPerBreak, levelCount - 1) : null;
+  // O período de rebuy é a primeira hora (ou até o primeiro intervalo), contada em níveis.
+  const levelsPerBreak = Math.max(1, Math.round((breakEvery ?? 60) / levelMinutes));
+  const RESERVE = 3;
+  const MAX_LEVELS = 60;
 
   const levels: StructureLevel[] = [];
   let minChipIndex = 0;
-  let previousBigBlind = 0;
-  for (let i = 1; i <= totalLevels; i++) {
-    const target = firstBigBlind * Math.pow(ratio, i - 1);
-    const bigBlind = i === 1 ? firstBigBlind : pickBigBlind(ladder, previousBigBlind, target, kit[minChipIndex].value);
-    if (bigBlind === null) break;
+  let bigBlind: number | null = firstBigBlind;
+  let reserveLeft = RESERVE;
+  const rebuyLevel = input.rebuy.enabled || input.addon.enabled ? levelsPerBreak : null;
+  for (let i = 1; bigBlind !== null && i <= MAX_LEVELS; i++) {
     levels.push({ kind: 'level', smallBlind: bigBlind / 2, bigBlind, ante: 0, minutes: levelMinutes });
-    previousBigBlind = bigBlind;
+    if (bigBlind >= lastBigBlind) reserveLeft--;
+    const next: number | null =
+      reserveLeft < 0 ? null : pickBigBlind(ladder, bigBlind, bigBlind, kit[minChipIndex].value);
+    if (next === null) break;
 
-    const isLast = i === totalLevels;
     // Intervalo do add-on: só quando tem add-on. Se ele não coincide com um intervalo normal, fica marcado como
     // "criado para o add-on" e anda junto quando o host muda até que nível vai o rebuy.
-    const addonBreak = input.addon.enabled && rebuyUntilLevel !== null && i === rebuyUntilLevel;
+    const addonBreak = input.addon.enabled && rebuyLevel !== null && i === rebuyLevel;
     const regularBreak = breakEvery !== null && i % levelsPerBreak === 0;
-    if (!isLast && (addonBreak || regularBreak)) {
-      // Color up: some a menor ficha quando o próximo small blind já usa a próxima cor
-      // (e pelo menos 4 fichas da menor). Sempre sobram pelo menos 2 cores.
+    if (addonBreak || regularBreak) {
+      // Color up: some a menor ficha quando o próximo small blind já vale 2 fichas da próxima cor
+      // (e pelo menos 4 da menor). Sempre sobram pelo menos 2 cores.
       let colorUp: string | null = null;
-      const nextTargetSmall = (firstBigBlind * Math.pow(ratio, i)) / 2;
       const current = kit[minChipIndex];
-      const next = kit[minChipIndex + 1];
-      if (next && minChipIndex < kit.length - 2 && nextTargetSmall >= Math.max(next.value, 4 * current.value)) {
-        colorUp = `Trocar as fichas ${current.color} (${current.value}) por ${next.color} (${next.value})`;
+      const nextChip = kit[minChipIndex + 1];
+      if (nextChip && minChipIndex < kit.length - 2 && next / 2 >= Math.max(2 * nextChip.value, 4 * current.value)) {
+        colorUp = `Trocar as fichas ${current.color} (${current.value}) por ${nextChip.color} (${nextChip.value})`;
         minChipIndex++;
       }
       levels.push({
@@ -256,19 +255,14 @@ export function generateStructure(input: StructureInput): Structure {
         ...(addonBreak && !regularBreak ? { addedForAddon: true } : {}),
       });
     }
+    // Depois de um color up o small blind precisa ser múltiplo da nova menor ficha.
+    bigBlind = pickBigBlind(ladder, bigBlind, bigBlind, kit[minChipIndex].value);
   }
 
-  // A escada de blinds acabou antes: tira um intervalo que tenha sobrado no fim e avisa.
   while (levels.length > 0 && levels[levels.length - 1].kind === 'break') levels.pop();
   const generated = levels.filter((l) => l.kind === 'level').length;
-  if (generated < levelCount) {
-    const hours = Math.round(structureMinutes(levels) / 6) / 10;
-    warnings.push(
-      `Os blinds chegam ao máximo no nível ${generated} (cerca de ${String(hours).replace('.', ',')} h). Para um torneio mais longo, use níveis mais demorados.`,
-    );
-  }
-  const until = rebuyUntilLevel === null ? null : Math.min(rebuyUntilLevel, Math.max(1, generated - 1));
-  return { startingStack, stack, levels, rebuyUntilLevel: until, expectedChipsInPlay, warnings };
+  const until = rebuyLevel === null ? null : Math.min(rebuyLevel, Math.max(1, generated - 1));
+  return { startingStack, stack, levels, rebuyUntilLevel: until, expectedChipsInPlay, levelMinutes, warnings };
 }
 
 /**
@@ -318,6 +312,11 @@ export function placeBreaks(
     });
   });
   return result;
+}
+
+/** Todos os níveis passam a durar `minutes` (os blinds e os intervalos não mudam). */
+export function resizeLevels(levels: StructureLevel[], minutes: number): StructureLevel[] {
+  return levels.map((level) => (level.kind === 'level' ? { ...level, minutes } : level));
 }
 
 /** Minutos totais da estrutura (níveis + intervalos). */

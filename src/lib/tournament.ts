@@ -39,7 +39,8 @@ export type TournamentSettings = {
   startingStack: number;
   stack: StackChip[];
   levelMinutes: number;
-  targetMinutes: number;
+  /** Duração desejada (estruturas antigas). Não é mais usada: o torneio dura o que precisar. */
+  targetMinutes?: number;
   /** Intervalo a cada quantos minutos de jogo (null = sem intervalo) e quanto dura. Estruturas antigas não têm. */
   breaks?: BreakSettings;
   shotClock: ShotClockSettings;
@@ -191,14 +192,19 @@ export type SetupInput = {
   rebuy: { enabled: boolean; maxPerPlayer: number | null };
   addon: { enabled: boolean; cents: Cents };
   levelMinutes: number;
-  targetMinutes: number;
   breaks?: BreakSettings;
 };
 
 /** Junta o que o host digitou com a estrutura gerada, num rascunho pronto para editar. */
 export function draftFromGenerated(
   input: SetupInput,
-  generated: { startingStack: number; stack: StackChip[]; levels: StructureLevel[]; rebuyUntilLevel: number | null },
+  generated: {
+    startingStack: number;
+    stack: StackChip[];
+    levels: StructureLevel[];
+    rebuyUntilLevel: number | null;
+    levelMinutes: number;
+  },
 ): TournamentDraft {
   return {
     levels: generated.levels,
@@ -209,8 +215,7 @@ export function draftFromGenerated(
       addon: { enabled: input.addon.enabled, cents: input.addon.cents, chips: generated.startingStack },
       startingStack: generated.startingStack,
       stack: generated.stack,
-      levelMinutes: input.levelMinutes,
-      targetMinutes: input.targetMinutes,
+      levelMinutes: generated.levelMinutes,
       breaks: input.breaks ?? { ...DEFAULT_BREAKS },
       shotClock: { ...DEFAULT_SHOT_CLOCK },
       chipCount: { ...DEFAULT_CHIP_COUNT },

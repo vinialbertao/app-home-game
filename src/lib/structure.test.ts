@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   checkStructure,
+  resizeLevels,
   distributeStack,
   generateStructure,
   levelNumbers,
@@ -32,7 +33,6 @@ const base: StructureInput = {
   players: 8,
   kit: kit300,
   levelMinutes: 20,
-  targetMinutes: 240,
   rebuy: { enabled: true, maxPerPlayer: null },
   addon: { enabled: true },
 };
@@ -57,7 +57,7 @@ describe('distributeStack', () => {
 });
 
 describe('generateStructure', () => {
-  it('8 jogadores, kit de 300, 4 horas: stack que o kit monta para todos', () => {
+  it('8 jogadores, kit de 300: stack que o kit monta para todos', () => {
     const s = generateStructure(base);
     expect(s.startingStack).toBe(stackTotal(s.stack));
     expect(s.startingStack).toBeGreaterThanOrEqual(2000);
@@ -85,12 +85,20 @@ describe('generateStructure', () => {
     }
   });
 
-  it('dura perto do pedido (com 3 níveis de sobra no fim)', () => {
+  it('blinds sobem até ~1/25 das fichas em jogo, mais 3 níveis de reserva', () => {
     const s = generateStructure(base);
-    const extra = 3 * 20;
-    const minutes = structureMinutes(s.levels) - extra;
-    expect(minutes).toBeGreaterThanOrEqual(220);
-    expect(minutes).toBeLessThanOrEqual(270);
+    const bbs = blindsOnly(s.levels).map((l) => l.bigBlind);
+    const target = s.expectedChipsInPlay / 25;
+    expect(bbs.filter((bb) => bb >= target)).toHaveLength(4);
+    expect(bbs[bbs.length - 1]).toBeLessThanOrEqual(s.expectedChipsInPlay * 2);
+  });
+
+  it('o tempo do nível não muda os blinds, só a duração', () => {
+    const noBreaks = { ...base, breakEveryMinutes: null, addon: { enabled: false } };
+    const fast = generateStructure({ ...noBreaks, levelMinutes: 10 });
+    const slow = generateStructure({ ...noBreaks, levelMinutes: 30 });
+    expect(blindsOnly(fast.levels).map((l) => l.bigBlind)).toEqual(blindsOnly(slow.levels).map((l) => l.bigBlind));
+    expect(blindsOnly(fast.levels).every((l) => l.minutes === 10)).toBe(true);
   });
 
   it('intervalo do add-on logo depois do último nível de rebuy', () => {
@@ -108,7 +116,7 @@ describe('generateStructure', () => {
   });
 
   it('troca as fichas pequenas (color up) e sempre sobram pelo menos 2 cores', () => {
-    const s = generateStructure({ ...base, kit: kit500, players: 10, targetMinutes: 360 });
+    const s = generateStructure({ ...base, kit: kit500, players: 10 });
     const colorUps = s.levels.filter((l) => l.kind === 'break' && l.colorUp);
     expect(colorUps.length).toBeGreaterThan(0);
     expect(colorUps.length).toBeLessThanOrEqual(kit500.length - 2);
@@ -205,18 +213,23 @@ describe('intervalo do add-on sem intervalos normais', () => {
   });
 });
 
-describe('blinds nunca passam do que existe em fichas', () => {
-  it('torneio longo com níveis curtos: a estrutura para quando a escada acaba, com aviso', () => {
-    const s = generateStructure({ ...base, players: 9, levelMinutes: 5, targetMinutes: 180, breakEveryMinutes: null });
-    const bbs = s.levels.flatMap((l) => (l.kind === 'level' ? [l.bigBlind] : []));
-    expect(Math.max(...bbs)).toBeLessThanOrEqual(s.expectedChipsInPlay * 2);
-    expect(s.levels[s.levels.length - 1].kind).toBe('level');
-    expect(s.warnings.some((w) => w.includes('chegam ao máximo'))).toBe(true);
-    expect(checkStructure(s.levels)).toEqual([]);
-  });
-  it('checkStructure recusa blind acima do máximo', () => {
+describe('checkStructure: limite do banco', () => {
+  it('recusa blind acima do máximo', () => {
     expect(
       checkStructure([{ kind: 'level', smallBlind: 2_048_000_000, bigBlind: 4_096_000_000, ante: 0, minutes: 5 }]),
     ).toEqual(['Nível 1: os blinds passam do máximo (1.000.000.000).']);
+  });
+});
+
+describe('resizeLevels', () => {
+  it('muda só os níveis', () => {
+    const resized = resizeLevels(
+      [
+        { kind: 'level', smallBlind: 25, bigBlind: 50, ante: 0, minutes: 20 },
+        { kind: 'break', minutes: 10, colorUp: null, addon: false },
+      ],
+      15,
+    );
+    expect(resized.map((l) => l.minutes)).toEqual([15, 10]);
   });
 });

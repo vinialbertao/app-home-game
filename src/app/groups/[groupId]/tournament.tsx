@@ -26,6 +26,7 @@ import {
   generateStructure,
   levelNumbers,
   placeBreaks,
+  resizeLevels,
   stacksAvailable,
   stackTotal,
   structureMinutes,
@@ -67,6 +68,16 @@ const fromBreakEvery = (value: BreakEvery): number | null => (value === 'none' ?
 
 /** Quantas linhas da lista de níveis aparecem antes de tocar em "Ver todos". */
 const LEVELS_PREVIEW = 5;
+
+/** Minutos de cada nível ('other' = a pessoa digita). */
+type LevelTime = '10' | '15' | '20' | '30' | 'other';
+const LEVEL_TIME_OPTIONS: { value: LevelTime; label: string }[] = [
+  { value: '10', label: '10 min' },
+  { value: '15', label: '15 min' },
+  { value: '20', label: '20 min' },
+  { value: '30', label: '30 min' },
+  { value: 'other', label: 'Outro' },
+];
 
 type Editing = { draft: TournamentDraft; warnings: string[]; savedId: string | null; name: string };
 
@@ -160,8 +171,8 @@ function SetupForm({
   const [maxRebuys, setMaxRebuys] = useState<number | null>(null);
   const [addon, setAddon] = useState<'yes' | 'no'>('yes');
   const [addonValue, setAddonValue] = useState<Cents | null>(5000);
-  const [levelMinutes, setLevelMinutes] = useState<number | null>(20);
-  const [hours, setHours] = useState<number | null>(4);
+  const [levelTime, setLevelTime] = useState<LevelTime>('20');
+  const [otherMinutes, setOtherMinutes] = useState<number | null>(null);
   const [breakEvery, setBreakEvery] = useState<BreakEvery>('60');
   const [breakMinutes, setBreakMinutes] = useState<number | null>(DEFAULT_BREAKS.minutes);
   const [error, setError] = useState<string | null>(null);
@@ -169,8 +180,8 @@ function SetupForm({
   function generate() {
     if (!players || players < 2) return setError('O torneio precisa de pelo menos 2 jogadores.');
     if (!buyin || buyin <= 0) return setError('Digite o valor do buy-in, como 50.');
+    const levelMinutes = levelTime === 'other' ? otherMinutes : Number(levelTime);
     if (!levelMinutes || levelMinutes < 5 || levelMinutes > 60) return setError('Cada nível dura de 5 a 60 minutos.');
-    if (!hours || hours < 1 || hours > 12) return setError('A duração é de 1 a 12 horas.');
     if (addon === 'yes' && (!addonValue || addonValue <= 0)) return setError('Digite o valor do add-on.');
     if ((breakEvery !== 'none' || addon === 'yes') && (!breakMinutes || breakMinutes < 1 || breakMinutes > 120))
       return setError('Cada intervalo dura de 1 a 120 minutos.');
@@ -186,14 +197,12 @@ function SetupForm({
       rebuy: { enabled: rebuy === 'yes', maxPerPlayer: rebuy === 'yes' ? maxRebuys : null },
       addon: { enabled: addon === 'yes', cents: addon === 'yes' ? (addonValue ?? 0) : 0 },
       levelMinutes,
-      targetMinutes: hours * 60,
       breaks,
     };
     const generated = generateStructure({
       players,
       kit,
       levelMinutes,
-      targetMinutes: hours * 60,
       breakEveryMinutes: breaks.everyMinutes,
       breakMinutes: breaks.minutes,
       rebuy: input.rebuy,
@@ -282,8 +291,19 @@ function SetupForm({
           <MoneyField label="Valor do add-on (R$)" value={addonValue} onChange={setAddonValue} />
         ) : null}
 
-        <NumberField label="Minutos de cada nível" value={levelMinutes} onChange={setLevelMinutes} />
-        <NumberField label="Duração do torneio (horas)" value={hours} onChange={setHours} />
+        <AppText variant="label">Tempo de cada nível</AppText>
+        <SegmentedControl
+          accessibilityLabel="Tempo de cada nível"
+          options={LEVEL_TIME_OPTIONS}
+          value={levelTime}
+          onChange={setLevelTime}
+        />
+        {levelTime === 'other' ? (
+          <NumberField label="Minutos de cada nível" value={otherMinutes} onChange={setOtherMinutes} placeholder="25" />
+        ) : null}
+        <AppText variant="caption">
+          O torneio dura o que precisar: os blinds sobem a cada nível até sobrar um jogador.
+        </AppText>
 
         <AppText variant="label">Intervalo a cada</AppText>
         <SegmentedControl
@@ -331,6 +351,7 @@ function DraftEditor({
   const [editEntries, setEditEntries] = useState(false);
   // A lista de níveis começa resumida (só os primeiros) para a tela não ficar enorme.
   const [showAllLevels, setShowAllLevels] = useState(false);
+  const [levelMinutesInput, setLevelMinutesInput] = useState<number | null>(initial.draft.settings.levelMinutes);
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
 
   const { settings, levels } = draft;
@@ -380,6 +401,37 @@ function DraftEditor({
       };
     });
     setOpenRow(null);
+  }
+
+  /** Todos os níveis com o mesmo tempo; os intervalos são refeitos para o novo tempo de jogo. */
+  function applyLevelMinutes(minutes: number) {
+    setDraft((current) => {
+      const nextSettings = { ...current.settings, levelMinutes: minutes };
+      const every = (current.settings.breaks ?? DEFAULT_BREAKS).everyMinutes;
+      const resized = resizeLevels(current.levels, minutes);
+      const placed =
+        every === null ? resized : placeBreaks(resized, every, (current.settings.breaks ?? DEFAULT_BREAKS).minutes);
+      return {
+        settings: nextSettings,
+        levels: markAddonBreak(placed, nextSettings.rebuy.untilLevel, nextSettings.addon.enabled, {
+          insert: true,
+          minutes: addonBreakMinutes(current.levels),
+          moveExisting: noRegularBreaks(nextSettings),
+        }),
+      };
+    });
+    setOpenRow(null);
+  }
+
+  function confirmLevelMinutes() {
+    const minutes = levelMinutesInput;
+    if (!minutes || minutes < 1 || minutes > 240) {
+      return setMessage({ text: 'Cada nível dura de 1 a 240 minutos.', tone: 'error' });
+    }
+    Alert.alert(`Níveis de ${minutes} minutos?`, 'Todos os níveis passam a ter esse tempo. Os blinds não mudam.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Mudar', onPress: () => applyLevelMinutes(minutes) },
+    ]);
   }
 
   function setStackCount(index: number, count: number | null) {
@@ -612,8 +664,22 @@ function DraftEditor({
       <View style={styles.section}>
         <AppText variant="heading">Níveis</AppText>
         <AppText variant="caption">
-          {levelCount} níveis · {Math.round(structureMinutes(levels) / 6) / 10} horas no total. Toque para editar.
+          {levelCount} níveis, somando {formatHours(Math.round(structureMinutes(levels) / 5) * 5)} com os intervalos. Os
+          últimos são de reserva, caso o torneio demore. Toque num nível para editar.
         </AppText>
+        <NumberField
+          label="Minutos de cada nível"
+          value={levelMinutesInput}
+          onChange={setLevelMinutesInput}
+          hint="Para mudar o tempo de todos os níveis de uma vez."
+        />
+        {levelMinutesInput !== null && levelMinutesInput !== settings.levelMinutes ? (
+          <Button
+            title={`Usar ${levelMinutesInput} min em todos os níveis`}
+            variant="secondary"
+            onPress={confirmLevelMinutes}
+          />
+        ) : null}
         {levels.map((level, i) =>
           !showAllLevels && i >= LEVELS_PREVIEW ? null : (
             <LevelRow
@@ -816,6 +882,13 @@ function LevelRow({
       ) : null}
     </View>
   );
+}
+
+/** 210 → "3h30"; 180 → "3h". */
+function formatHours(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
 }
 
 /** "Sem intervalos": o único intervalo da lista é o do add-on, que anda junto com o fim do rebuy. */

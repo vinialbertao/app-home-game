@@ -137,9 +137,10 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   O intervalo do add-on não é gravado: é o primeiro intervalo depois de `rebuy.untilLevel` (`markAddonBreak`).
   `settings.breaks` (`everyMinutes` null = sem intervalo, `minutes`) guarda "intervalo a cada"; mudar isso no
   editor refaz os intervalos com `placeBreaks` (color up vai junto) e depois `markAddonBreak`.
-  Gerador em `src/lib/structure.ts`, premiação em `src/lib/prizes.ts`. O gerador para quando a escada de blinds
-  acaba (big blind até o dobro das fichas em jogo) e avisa; `checkStructure` recusa blind acima de 1 bilhão (o
-  banco guarda em `integer`).
+  Gerador em `src/lib/structure.ts`, premiação em `src/lib/prizes.ts`. Não existe duração desejada: a escada de
+  blinds (valores redondos 1, 1,2, 1,5, 2, 2,5, 3, 4, 5, 6, 8 × 10ⁿ, small blind múltiplo da menor ficha em jogo)
+  sobe um degrau por nível até ~1/25 das fichas em jogo, mais 3 níveis de reserva (no máximo 60). `checkStructure`
+  recusa blind acima de 1 bilhão (o banco guarda em `integer`).
 - Torneio em jogo: `start_tournament` (copia a estrutura escondida, cria jogo em `setup`, jogadores e buy-ins),
   `set_seating` (troca todos os lugares e dealers de uma vez; mesa que não vem fica inativa),
   `player_busted(gp, rebuy)` ("Caiu": host ou dealer da mesa do jogador; rebuy só com `private.rebuy_open`),
@@ -304,6 +305,9 @@ Decisões tomadas:
   vibra e aparece "Hora de contar suas fichas" (por cor ou total, como no cash). O host e o dealer da mesa lançam
   por quem não tem o app. Ranking do chip leader ao último com "15.000 (30 BB)", stack médio sempre visível,
   "desatualizado" para quem não contou na rodada, e conferência com o total de fichas só para o host (o app só avisa).
+- Torneio sem duração (03/12): o host não diz quantas horas o torneio vai durar; ele dura o que precisar. A primeira
+  tela pede o tempo de cada nível (10, 15, 20, 30 min ou outro, de 5 a 60). Na tela da estrutura, "Minutos de cada
+  nível" muda todos os níveis de uma vez (com confirmação; os blinds não mudam).
 - Nome do app: **Mesa Final** (03/12).
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",
