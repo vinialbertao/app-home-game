@@ -334,6 +334,8 @@ Decisões tomadas:
 Pendências do teste com os amigos (05/12), para corrigir depois:
 - Tela do torneio em jogo: mostrar a distribuição de fichas (stack inicial por cor, rebuy e add-on), para o host
   não se perder depois de começar. Hoje ela só aparece na estrutura, que fica escondida quando o torneio começa.
+- Tela do grupo: atualizar sozinha (jogos em andamento, acertos pendentes). Hoje, quem está nela quando o host cria
+  o torneio só vê o jogo saindo e entrando de novo. Precisa aparecer na hora.
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).
