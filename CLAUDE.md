@@ -331,5 +331,11 @@ Decisões tomadas:
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",
   ícone e splash, e acabamento das telas pelo `src/theme` e pelos componentes (03/12).
+Pendências do teste com os amigos (05/12), para corrigir depois:
+- Tela do torneio em jogo: mostrar a distribuição de fichas (stack inicial por cor, rebuy e add-on), para o host
+  não se perder depois de começar. Hoje ela só aparece na estrutura, que fica escondida quando o torneio começa.
+- Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
+  Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
+  TestFlight (Fase 7).
 Decisões em aberto: data do torneio de teste.
 Ícone e splash ainda são os do template do Expo.
