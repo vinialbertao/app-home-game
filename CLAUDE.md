@@ -339,6 +339,10 @@ Pendências do teste com os amigos (05/12), para corrigir depois:
 - Rever a distribuição de fichas do stack inicial (`distributeStack`): pensar nos blinds dos primeiros níveis, para
   ninguém precisar trocar ficha logo no começo, e nas trocas de cor (color up) durante o jogo. E garantir que o kit
   dá para todos os buy-ins, rebuys e add-ons previstos, sem aparecer que as fichas não dão.
+- "Salvar estrutura do grupo" não salva: no banco não há nenhuma estrutura com `is_saved = true` e nenhum erro no
+  log, então o pedido nem sai do app. Suspeita: a conferência antes de salvar (`saveStructure`: nome, níveis,
+  premiação, kit) recusa, e o aviso aparece no fim da tela, longe do botão. Mostrar o problema perto do botão (ou num
+  alerta) e conferir por que recusa.
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).
