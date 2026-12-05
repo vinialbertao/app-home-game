@@ -354,6 +354,9 @@ Pendências do teste com os amigos (05/12), para corrigir depois:
   (`tournament.tsx`, efeito que chama `clockMutate({ kind: 'sync' })` quando `syncPosition !== game.currentLevel`):
   se a posição calculada no intervalo não bate com a gravada, ele grava sem parar e os botões alternam entre
   "ocupado" e normal. Conferir em `src/lib/clock.ts` a conta da posição no intervalo.
+- Ver os níveis no torneio em jogo: tocar no painel do relógio dos níveis abre a lista de níveis e intervalos do
+  torneio (blinds, ante, minutos, color up, add-on), com o nível atual destacado. Hoje a lista só aparece na tela da
+  estrutura, que fica escondida depois que o torneio começa. Pode juntar com a distribuição de fichas (1º item).
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).
