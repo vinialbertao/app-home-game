@@ -343,6 +343,9 @@ Pendências do teste com os amigos (05/12), para corrigir depois:
   log, então o pedido nem sai do app. Suspeita: a conferência antes de salvar (`saveStructure`: nome, níveis,
   premiação, kit) recusa, e o aviso aparece no fim da tela, longe do botão. Mostrar o problema perto do botão (ou num
   alerta) e conferir por que recusa.
+- Relógio da jogada pela posição na mesa: em vez de tocar no nome de quem tem a vez (em qualquer ordem), um botão só
+  "Próximo" passa a ação para o próximo lugar, na ordem da mesa. O app segue o botão do dealer (antes do flop começa
+  depois do big blind; depois do flop, à esquerda do botão) e quem já foldou sai da volta.
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).
