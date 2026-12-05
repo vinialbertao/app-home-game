@@ -349,6 +349,11 @@ Pendências do teste com os amigos (05/12), para corrigir depois:
 - Corrigir a própria contagem de fichas: depois de enviar, o aviso "Hora de contar" some e o ranking não mostra
   "Lançar" na própria linha (`canLaunch` exclui a pessoa), então ninguém corrige a própria contagem errada. Mostrar
   "Corrigir minha contagem" (na própria linha do ranking ou no "Meu resumo") enquanto a contagem estiver ligada.
+- Relógio dos níveis piscando no intervalo: o placar do tempo com os botões voltar/pausar/pular fica piscando durante
+  o intervalo. Não há animação no código; suspeita: o celular do host entra num vai e volta do 'sync' do relógio
+  (`tournament.tsx`, efeito que chama `clockMutate({ kind: 'sync' })` quando `syncPosition !== game.currentLevel`):
+  se a posição calculada no intervalo não bate com a gravada, ele grava sem parar e os botões alternam entre
+  "ocupado" e normal. Conferir em `src/lib/clock.ts` a conta da posição no intervalo.
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).
