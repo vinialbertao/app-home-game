@@ -346,6 +346,9 @@ Pendências do teste com os amigos (05/12), para corrigir depois:
 - Relógio da jogada pela posição na mesa: em vez de tocar no nome de quem tem a vez (em qualquer ordem), um botão só
   "Próximo" passa a ação para o próximo lugar, na ordem da mesa. O app segue o botão do dealer (antes do flop começa
   depois do big blind; depois do flop, à esquerda do botão) e quem já foldou sai da volta.
+- Corrigir a própria contagem de fichas: depois de enviar, o aviso "Hora de contar" some e o ranking não mostra
+  "Lançar" na própria linha (`canLaunch` exclui a pessoa), então ninguém corrige a própria contagem errada. Mostrar
+  "Corrigir minha contagem" (na própria linha do ranking ou no "Meu resumo") enquanto a contagem estiver ligada.
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).
