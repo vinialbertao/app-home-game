@@ -8,7 +8,9 @@ import {
   levelNumbers,
   placeBreaks,
   stackTotal,
-  stacksAvailable,
+  kitShortage,
+  colorUpText,
+  formatShortage,
   type StructureInput,
   type StructureLevel,
   stackRows,
@@ -60,8 +62,19 @@ describe('generateStructure', () => {
   it('8 jogadores, kit de 300: stack que o kit monta para todos', () => {
     const s = generateStructure(base);
     expect(s.startingStack).toBe(stackTotal(s.stack));
-    expect(s.startingStack).toBeGreaterThanOrEqual(2000);
-    expect(stacksAvailable(kit300, s.stack)).toBeGreaterThanOrEqual(8 + 4 + 8);
+    // O add-on de 4x o stack ocupa boa parte do kit de 300 fichas: o stack fica em ~60 big blinds.
+    expect(s.startingStack).toBeGreaterThanOrEqual(1500);
+    // Stacks + metade de rebuys + todos com add-on cabem no kit, cor por cor.
+    expect(
+      kitShortage(kit300, [
+        { stack: s.stack, times: 8 },
+        { stack: s.rebuyStack, times: 4 },
+        { stack: s.addonStack, times: 8 },
+      ]),
+    ).toEqual([]);
+    expect(stackTotal(s.rebuyStack)).toBe(s.startingStack);
+    expect(s.addonChips).toBe(4 * s.startingStack);
+    expect(stackTotal(s.addonStack)).toBe(s.addonChips);
     expect(s.warnings).toEqual([]);
   });
 
@@ -123,9 +136,9 @@ describe('generateStructure', () => {
   });
 
   it('avisa quando o kit não dá com rebuys e add-on', () => {
-    const s = generateStructure({ ...base, kit: kit500, players: 14 });
+    const s = generateStructure({ ...base, kit: kit300, players: 14 });
     expect(s.startingStack).toBeGreaterThan(0);
-    expect(s.warnings.join(' ')).toMatch(/pode não dar/);
+    expect(s.warnings.join(' ')).toMatch(/faltam/);
   });
 
   it('avisa quando o kit não dá nem para os jogadores', () => {
@@ -246,5 +259,61 @@ describe('stackRows', () => {
       { color: 'Verde', value: 500, count: 3, total: 1500 },
     ]);
     expect(total).toBe(1700);
+  });
+});
+
+describe('fichas pequenas e kit cor por cor', () => {
+  const kitDono = [
+    { color: 'Branca', value: 10, quantity: 100 },
+    { color: 'Vermelha', value: 50, quantity: 50 },
+    { color: 'Verde', value: 250, quantity: 50 },
+    { color: 'Azul', value: 500, quantity: 50 },
+    { color: 'Preta', value: 1000, quantity: 50 },
+  ];
+
+  it('distributeStack respeita o mínimo em fichas pequenas', () => {
+    const stack = distributeStack(kitDono, [20, 20, 20, 20, 20], 2000, {
+      minimums: [8, 3],
+      maxShare: 4,
+      minSmallValue: 300,
+    });
+    expect(stack).not.toBeNull();
+    expect(stack![0].count * 10 + stack![1].count * 50).toBeGreaterThanOrEqual(300);
+    expect(stack!.find((c) => c.value === 1000)?.count).toBe(0);
+  });
+
+  it('5 jogadores com o kit do dono: fichas pequenas para os primeiros blinds e tudo cabe no kit', () => {
+    const s = generateStructure({ ...base, players: 5, kit: kitDono, rebuy: { enabled: true, maxPerPlayer: 1 } });
+    const blinds = blindsOnly(s.levels);
+    // Até o primeiro intervalo os blinds vão a 30/60: as brancas e vermelhas pagam pelo menos 5 big blinds disso.
+    expect(s.stack[0].count * 10 + s.stack[1].count * 50).toBeGreaterThanOrEqual(5 * blinds[2].bigBlind);
+    expect(s.addonChips).toBe(4 * s.startingStack);
+    expect(s.warnings).toEqual([]);
+    expect(
+      kitShortage(kitDono, [
+        { stack: s.stack, times: 5 },
+        { stack: s.rebuyStack, times: 3 },
+        { stack: s.addonStack, times: 5 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('kitShortage e formatShortage dizem o que falta de cada cor', () => {
+    const stack = [
+      { color: 'Branca', value: 10, count: 10 },
+      { color: 'Vermelha', value: 50, count: 8 },
+    ];
+    const shortage = kitShortage(kitDono, [{ stack, times: 12 }]);
+    expect(shortage).toEqual([
+      { color: 'Branca', value: 10, missing: 20 },
+      { color: 'Vermelha', value: 50, missing: 46 },
+    ]);
+    expect(formatShortage(shortage)).toBe('20 Branca (10) e 46 Vermelha (50)');
+  });
+
+  it('o texto da troca de cor explica a conta', () => {
+    expect(colorUpText({ color: 'Branca', value: 10 }, { color: 'Vermelha', value: 50 })).toBe(
+      'Trocar as fichas Branca (10) por Vermelha (50): cada 5 Branca = 1 Vermelha',
+    );
   });
 });

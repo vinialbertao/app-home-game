@@ -11,7 +11,11 @@ import {
   addonBreakMinutes,
   rebuyOpen,
   type TournamentSettings,
+  checkEntryStacks,
+  entryStacks,
+  recomputeEntries,
 } from './tournament';
+import { stackTotal } from './structure';
 
 const level = (bb: number): StructureLevel => ({
   kind: 'level',
@@ -136,10 +140,25 @@ describe('checkKit', () => {
   it('8 jogadores com stack de 5.000: dá para todos, mas pode faltar com rebuys e add-on', () => {
     const result = checkKit(kit, withStack);
     expect(result.blocking).toBeNull();
-    expect(result.warning).toMatch(/Pode faltar ficha: o kit monta 12 stacks/);
+    expect(result.warning).toBe(
+      'Pode faltar ficha: se metade pedir rebuy e todos fizerem add-on, faltam 60 Branca (25), 60 Vermelha (100) e 30 Verde (500).',
+    );
   });
   it('14 jogadores: não dá nem para o stack inicial', () => {
-    expect(checkKit(kit, { ...withStack, players: 14 }).blocking).toMatch(/monta 12 stacks/);
+    expect(checkKit(kit, { ...withStack, players: 14 }).blocking).toMatch(
+      /stacks iniciais dos 14 jogadores: faltam 12 Branca \(25\), 12 Vermelha \(100\) e 6 Verde \(500\)/,
+    );
+  });
+  it('com fichas próprias de rebuy e add-on (grandes), cabe', () => {
+    const rebuyStack = [
+      { color: 'Branca', value: 25, count: 0 },
+      { color: 'Vermelha', value: 100, count: 0 },
+      { color: 'Verde', value: 500, count: 4 },
+      { color: 'Preta', value: 1000, count: 3 },
+    ];
+    const addonStack = rebuyStack.map((c) => ({ ...c, count: 0 }));
+    const result = checkKit(kit, { ...withStack, rebuyStack, addonStack, addon: { ...withStack.addon, chips: 0 } });
+    expect(result).toEqual({ blocking: null, warning: null });
   });
   it('sem rebuy e sem add-on, 8 jogadores cabem sem aviso', () => {
     const result = checkKit(kit, {
@@ -169,5 +188,48 @@ describe('canRebuyMore', () => {
     const s = { rebuy: { enabled: true, maxPerPlayer: 1, untilLevel: 2 } };
     expect(canRebuyMore(s, 0)).toBe(true);
     expect(canRebuyMore(s, 1)).toBe(false);
+  });
+});
+
+describe('fichas do rebuy e do add-on', () => {
+  const kit = [
+    { color: 'Branca', value: 10, quantity: 100 },
+    { color: 'Vermelha', value: 50, quantity: 50 },
+    { color: 'Verde', value: 250, quantity: 50 },
+    { color: 'Azul', value: 500, quantity: 50 },
+    { color: 'Preta', value: 1000, quantity: 50 },
+  ];
+  const stack = [
+    { color: 'Branca', value: 10, count: 10 },
+    { color: 'Vermelha', value: 50, count: 8 },
+    { color: 'Verde', value: 250, count: 4 },
+    { color: 'Azul', value: 500, count: 1 },
+    { color: 'Preta', value: 1000, count: 0 },
+  ];
+  const base = { ...settings, players: 5, stack, startingStack: 2000 };
+
+  it('refaz o rebuy com o valor do stack e o add-on com 4 vezes ele', () => {
+    const entries = recomputeEntries(kit, base);
+    expect(stackTotal(entries.rebuyStack!)).toBe(2000);
+    expect(stackTotal(entries.addonStack!)).toBe(8000);
+    expect(entries.addon?.chips).toBe(8000);
+    expect(checkKit(kit, { ...base, ...entries })).toEqual({ blocking: null, warning: null });
+  });
+  it('estrutura antiga sem fichas próprias: rebuy = stack, add-on = stack se vale o mesmo', () => {
+    expect(entryStacks({ ...base, addon: { ...base.addon, chips: 2000 } })).toEqual({ rebuy: stack, addon: stack });
+    expect(entryStacks({ ...base, addon: { ...base.addon, chips: 5000 } }).addon).toBeNull();
+  });
+  it('confere a soma das fichas do rebuy e do add-on', () => {
+    expect(
+      checkEntryStacks({
+        ...base,
+        rebuyStack: stack.map((c) => ({ ...c, count: 0 })),
+        addonStack: stack,
+        addon: { ...base.addon, chips: 8000 },
+      }),
+    ).toEqual([
+      'As fichas do rebuy somam 0, mas o rebuy vale o stack inicial (2000).',
+      'As fichas do add-on somam 2000, diferente das fichas do add-on (8000).',
+    ]);
   });
 });

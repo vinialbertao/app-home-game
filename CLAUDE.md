@@ -144,6 +144,9 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   O intervalo do add-on não é gravado: é o primeiro intervalo depois de `rebuy.untilLevel` (`markAddonBreak`).
   `settings.breaks` (`everyMinutes` null = sem intervalo, `minutes`) guarda "intervalo a cada"; mudar isso no
   editor refaz os intervalos com `placeBreaks` (color up vai junto) e depois `markAddonBreak`.
+  `settings.rebuyStack` / `settings.addonStack` = fichas de cada entrada (somam `startingStack` e `addon.chips`);
+  estruturas antigas não têm (`entryStacks`: rebuy = stack; add-on = stack se vale o mesmo). Kit conferido cor por
+  cor (`kitShortage`, `checkKit`: stacks × jogadores + rebuy × metade dos jogadores + add-on × jogadores).
   Gerador em `src/lib/structure.ts`, premiação em `src/lib/prizes.ts`. Não existe duração desejada: a escada de
   blinds (valores redondos 1, 1,2, 1,5, 2, 2,5, 3, 4, 5, 6, 8 × 10ⁿ, small blind múltiplo da menor ficha em jogo)
   sobe um degrau por nível até ~1/25 das fichas em jogo, mais 3 níveis de reserva (no máximo 60). `checkStructure`
@@ -236,7 +239,7 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
   - [x] Bloco 1 — erros: salvar estrutura, relógio piscando, tela do grupo atualizando; testado no iPhone em 17/12
   - [x] Bloco 2 — torneio em jogo: tocar no relógio abre níveis + distribuição de fichas; corrigir a própria contagem;
     testado no iPhone em 17/12
-  - [ ] Bloco 3 — rever `distributeStack` (primeiros blinds, color up, kit para rebuys e add-ons)
+  - [ ] Bloco 3 — rever `distributeStack` (primeiros blinds, color up, kit para rebuys e add-ons) (código pronto em 17/12)
   - [ ] Bloco 4 — relógio da jogada pela posição na mesa (botão "Próximo")
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
@@ -253,7 +256,7 @@ Decisões tomadas:
 - Cash: ficha é dinheiro. Cada grupo tem um kit do cash (valor de cada cor em centavos) e um kit do torneio
   (valor em pontos). No cash não há conversão: valor contado = soma de quantidade × valor (25/11).
 - Cash: todos começam com o mesmo buy-in; o rebuy tem valor livre (vem com o buy-in inicial, editável).
-  Torneio: rebuy = buy-in; o add-on é que tem valor próprio (25/11).
+  Torneio: rebuy = buy-in; o add-on é que tem valor próprio (25/11). Em fichas, o add-on padrão é 4× o stack (17/12).
 - Contagem do cash: além da contagem por cor, a pessoa pode digitar direto o valor total que já calculou (25/11).
 - Contagem do cash: cada jogador com conta conta as próprias fichas no celular dele (só a dele, só com o jogo
   em `counting`); o host conta por quem não tem o app, corrige qualquer um e é o único que fecha o acerto.
@@ -348,10 +351,13 @@ Decisões tomadas:
   passaram ficam escondidos, com "Ver os N que já passaram"), stack inicial por cor, rebuy (= stack inicial) e add-on.
   Com a contagem de fichas ligada, quem está vivo conta ou corrige a própria contagem a qualquer hora ("Corrigir" na
   própria linha do ranking e em "Meu resumo"); a tela abre com a contagem da rodada já preenchida.
+- Fichas do torneio (17/12): o add-on padrão dá 4× o stack inicial em fichas (o preço é o que o host digitar).
+  Stack inicial: ~100 big blinds, as duas menores cores pagam pelo menos 5 big blinds do último nível antes do 1º
+  intervalo, pelo menos 8 da menor ficha, nenhuma ficha vale mais que 1/4 do stack. Rebuy (mesmo valor do stack) e
+  add-on têm fichas próprias, tiradas do que sobra no kit, de preferência as grandes; editáveis na estrutura e
+  refeitas quando o stack muda. Se o kit não dá, o aviso diz cor por cor o que falta. A troca de cor explica a conta
+  ("cada 5 Branca = 1 Vermelha").
 Pendências do teste com os amigos (05/12), para corrigir depois:
-- Rever a distribuição de fichas do stack inicial (`distributeStack`): pensar nos blinds dos primeiros níveis, para
-  ninguém precisar trocar ficha logo no começo, e nas trocas de cor (color up) durante o jogo. E garantir que o kit
-  dá para todos os buy-ins, rebuys e add-ons previstos, sem aparecer que as fichas não dão.
 - Relógio da jogada pela posição na mesa: em vez de tocar no nome de quem tem a vez (em qualquer ordem), um botão só
   "Próximo" passa a ação para o próximo lugar, na ordem da mesa. O app segue o botão do dealer (antes do flop começa
   depois do big blind; depois do flop, à esquerda do botão) e quem já foldou sai da volta.

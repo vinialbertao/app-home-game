@@ -2,9 +2,15 @@ import { checkChipCount, DEFAULT_CHIP_COUNT, type ChipCountSettings } from './ch
 import type { Cents } from './money';
 import { defaultPrizePercents, defaultPrizePlaces } from './prizes';
 import {
+  ADDON_MULTIPLIER,
+  addonStackFor,
   expectedRebuys,
+  formatShortage,
+  kitLeft,
+  kitShortage,
   levelNumbers,
-  stacksAvailable,
+  rebuyStackFor,
+  stackTotal,
   type KitChip,
   type StackChip,
   type StructureLevel,
@@ -38,6 +44,10 @@ export type TournamentSettings = {
   addon: { enabled: boolean; cents: Cents; chips: number };
   startingStack: number;
   stack: StackChip[];
+  /** Fichas do rebuy (somam `startingStack`). Estruturas antigas não têm: o rebuy é igual ao stack inicial. */
+  rebuyStack?: StackChip[];
+  /** Fichas do add-on (somam `addon.chips`). Estruturas antigas não têm. */
+  addonStack?: StackChip[];
   levelMinutes: number;
   /** Duração desejada (estruturas antigas). Não é mais usada: o torneio dura o que precisar. */
   targetMinutes?: number;
@@ -112,35 +122,81 @@ export function addonBreakMinutes(levels: StructureLevel[]): number | undefined 
   return levels.find((level) => level.kind === 'break' && level.addon)?.minutes;
 }
 
+/** Fichas de cada entrada: rebuy (padrão = stack inicial) e add-on (estruturas antigas: o stack, se vale o mesmo). */
+export function entryStacks(settings: TournamentSettings): { rebuy: StackChip[]; addon: StackChip[] | null } {
+  return {
+    rebuy: settings.rebuyStack ?? settings.stack,
+    addon: settings.addonStack ?? (settings.addon.chips === settings.startingStack ? settings.stack : null),
+  };
+}
+
 /**
- * Confere se o kit dá conta do torneio, sempre com os números atuais (jogadores, stack, rebuy, add-on).
+ * Refaz as fichas do rebuy e do add-on depois que o host mexe no stack inicial: o rebuy vale o stack inicial e o
+ * add-on vale `ADDON_MULTIPLIER` vezes ele, com fichas tiradas do que sobra no kit.
+ */
+export function recomputeEntries(kit: KitChip[], settings: TournamentSettings): Partial<TournamentSettings> {
+  const rebuys = expectedRebuys(settings.players, settings.rebuy);
+  const left = kitLeft(kit, [{ stack: settings.stack, times: settings.players }]);
+  const rebuyStack = rebuyStackFor(kit, left, settings.startingStack, rebuys);
+  const chips = ADDON_MULTIPLIER * settings.startingStack;
+  const addonStack = addonStackFor(kit, kitLeft(left, [{ stack: rebuyStack, times: rebuys }]), chips, settings.players);
+  return { rebuyStack, addonStack, addon: { ...settings.addon, chips } };
+}
+
+/**
+ * Confere se o kit dá conta do torneio, cor por cor, sempre com os números atuais (jogadores, stacks, rebuy, add-on).
  * `blocking`: não dá nem para o stack inicial de todo mundo (não deixa salvar).
- * `warning`: pode faltar ficha se metade pedir rebuy e quase todos fizerem add-on (pede confirmação).
+ * `warning`: pode faltar ficha se metade pedir rebuy e todos fizerem add-on (pede confirmação).
  */
 export function checkKit(
   kit: KitChip[],
   settings: TournamentSettings,
 ): { blocking: string | null; warning: string | null } {
-  const available = stacksAvailable(kit, settings.stack);
-  if (settings.stack.every((chip) => chip.count === 0) || available < settings.players) {
+  if (settings.stack.every((chip) => chip.count === 0)) {
+    return { blocking: 'Monte o stack inicial com as fichas do kit.', warning: null };
+  }
+  const start = kitShortage(kit, [{ stack: settings.stack, times: settings.players }]);
+  if (start.length) {
     return {
-      blocking: `O kit monta ${available} stacks de ${settings.startingStack} e o torneio tem ${settings.players} jogadores. Diminua o stack ou os jogadores.`,
+      blocking: `O kit não dá nem para os stacks iniciais dos ${settings.players} jogadores: faltam ${formatShortage(start)}. Diminua o stack ou os jogadores.`,
       warning: null,
     };
   }
+  const { rebuy, addon } = entryStacks(settings);
   const rebuys = expectedRebuys(settings.players, settings.rebuy);
-  const addonStacks =
-    settings.addon.enabled && settings.startingStack > 0
-      ? Math.ceil((settings.players * settings.addon.chips) / settings.startingStack)
-      : 0;
-  const needed = settings.players + rebuys + addonStacks;
-  if (available < needed) {
+  const addons = settings.addon.enabled ? settings.players : 0;
+  const uses = [
+    { stack: settings.stack, times: settings.players },
+    { stack: rebuy, times: rebuys },
+    ...(addon ? [{ stack: addon, times: addons }] : []),
+  ];
+  const all = kitShortage(kit, uses);
+  if (all.length) {
     return {
       blocking: null,
-      warning: `Pode faltar ficha: o kit monta ${available} stacks e, se metade pedir rebuy e todos fizerem add-on, são precisos ${needed}.`,
+      warning: `Pode faltar ficha: se metade pedir rebuy${addons ? ' e todos fizerem add-on' : ''}, faltam ${formatShortage(all)}.`,
     };
   }
   return { blocking: null, warning: null };
+}
+
+/** Confere se as fichas do rebuy e do add-on somam o que devem (stack inicial e fichas do add-on). */
+export function checkEntryStacks(settings: TournamentSettings): string[] {
+  const problems: string[] = [];
+  // Só confere as fichas próprias de rebuy e add-on (estruturas antigas usam o stack inicial, que já confere).
+  const rebuy = settings.rebuyStack;
+  const addon = settings.addonStack;
+  if (settings.rebuy.enabled && rebuy && stackTotal(rebuy) !== settings.startingStack) {
+    problems.push(
+      `As fichas do rebuy somam ${stackTotal(rebuy)}, mas o rebuy vale o stack inicial (${settings.startingStack}).`,
+    );
+  }
+  if (settings.addon.enabled && addon && stackTotal(addon) !== settings.addon.chips) {
+    problems.push(
+      `As fichas do add-on somam ${stackTotal(addon)}, diferente das fichas do add-on (${settings.addon.chips}).`,
+    );
+  }
+  return problems;
 }
 
 /** Arrecadação prevista só com os buy-ins (para mostrar os prêmios antes do torneio). */
@@ -173,6 +229,7 @@ export function checkSettings(settings: TournamentSettings, levelCount: number):
   if (settings.addon.enabled && (settings.addon.cents <= 0 || settings.addon.chips <= 0)) {
     problems.push('Digite o valor e as fichas do add-on.');
   }
+  problems.push(...checkEntryStacks(settings));
   const chipProblem = checkChipCount(settings.chipCount);
   if (chipProblem) problems.push(chipProblem);
   const clock = settings.shotClock;
@@ -201,6 +258,9 @@ export function draftFromGenerated(
   generated: {
     startingStack: number;
     stack: StackChip[];
+    rebuyStack: StackChip[];
+    addonChips: number;
+    addonStack: StackChip[];
     levels: StructureLevel[];
     rebuyUntilLevel: number | null;
     levelMinutes: number;
@@ -212,9 +272,15 @@ export function draftFromGenerated(
       players: input.players,
       buyinCents: input.buyinCents,
       rebuy: { ...input.rebuy, untilLevel: generated.rebuyUntilLevel },
-      addon: { enabled: input.addon.enabled, cents: input.addon.cents, chips: generated.startingStack },
+      addon: {
+        enabled: input.addon.enabled,
+        cents: input.addon.cents,
+        chips: generated.addonChips || ADDON_MULTIPLIER * generated.startingStack,
+      },
       startingStack: generated.startingStack,
       stack: generated.stack,
+      rebuyStack: generated.rebuyStack,
+      ...(generated.addonStack.length ? { addonStack: generated.addonStack } : {}),
       levelMinutes: generated.levelMinutes,
       breaks: input.breaks ?? { ...DEFAULT_BREAKS },
       shotClock: { ...DEFAULT_SHOT_CLOCK },

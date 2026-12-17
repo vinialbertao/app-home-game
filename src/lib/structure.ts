@@ -34,6 +34,11 @@ export type StructureInput = {
 export type Structure = {
   startingStack: number;
   stack: StackChip[];
+  /** Fichas do rebuy (mesmo valor do stack inicial, composição própria). */
+  rebuyStack: StackChip[];
+  /** Fichas do add-on (padrão: 4 vezes o stack inicial) e a composição delas. */
+  addonChips: number;
+  addonStack: StackChip[];
   levels: StructureLevel[];
   /** Último nível com rebuy e entrada de atrasado (o add-on é no intervalo logo depois). null = sem rebuy. */
   rebuyUntilLevel: number | null;
@@ -65,21 +70,41 @@ export function stackTotal(stack: StackChip[]): number {
   return stack.reduce((sum, chip) => sum + chip.value * chip.count, 0);
 }
 
+export type DistributeOptions = {
+  /** Mínimo de fichas de cada cor (na ordem do menor valor para o maior). Padrão: 4 da menor e 2 da segunda. */
+  minimums?: number[];
+  /** Quantidade preferida de cada cor (o resultado fica o mais perto possível). Padrão: 10, 8, 4, 3, 2... */
+  wanted?: number[];
+  /** Nenhuma ficha vale mais que `total / maxShare` (3 = no máximo 1/3 do stack). Padrão 3. */
+  maxShare?: number;
+  /** As duas menores cores juntas valem pelo menos isso (fichas pequenas para os primeiros blinds). */
+  minSmallValue?: number;
+};
+
 /**
- * Monta um stack de `total` pontos sem passar de `caps[i]` fichas de cada cor.
- * Exige pelo menos 4 da menor e 2 da segunda cor, prefere cerca de 10 e 8 (troco), e poucas grandes.
- * Devolve null se não dá para fechar o valor exato.
+ * Monta um stack de `total` pontos sem passar de `caps[i]` fichas de cada cor (cores em ordem de valor).
+ * Devolve null se não dá para fechar o valor exato com as regras de `options`.
  */
-export function distributeStack(chips: KitChip[], caps: number[], total: number): StackChip[] | null {
+export function distributeStack(
+  chips: KitChip[],
+  caps: number[],
+  total: number,
+  options: DistributeOptions = {},
+): StackChip[] | null {
   const sorted = sortChips(chips);
   const unit = sorted.reduce((g, c) => gcd(g, c.value), 0);
-  if (unit === 0 || total % unit !== 0) return null;
+  if (unit === 0 || total <= 0 || total % unit !== 0) return null;
   const target = total / unit;
-  const wanted = sorted.map((_, i) => (i === 0 ? 10 : i === 1 ? 8 : Math.max(2, 6 - i)));
-  // Nenhuma ficha vale mais que 1/3 do stack: ninguém começa com uma ficha só de 5.000.
-  const limits = sorted.map((chip, i) => (chip.value * 3 > total ? 0 : caps[i]));
-  // Precisa de fichas pequenas para pagar os primeiros blinds e dar troco.
-  const minimums = sorted.map((_, i) => (i === 0 ? 4 : i === 1 ? 2 : 0));
+  const wanted = sorted.map((_, i) =>
+    options.wanted ? (options.wanted[i] ?? 0) : i === 0 ? 10 : i === 1 ? 8 : Math.max(2, 6 - i),
+  );
+  const maxShare = options.maxShare ?? 3;
+  // Ninguém começa com uma ficha que vale uma fatia grande demais do stack (ex.: uma ficha só de 5.000).
+  const limits = sorted.map((chip, i) => (chip.value * maxShare > total ? 0 : Math.max(0, caps[i] ?? 0)));
+  const minimums = sorted.map((_, i) =>
+    options.minimums ? (options.minimums[i] ?? 0) : i === 0 ? 4 : i === 1 ? 2 : 0,
+  );
+  const minSmall = options.minSmallValue ?? 0;
 
   // Programação dinâmica: menor "custo" (distância das quantidades desejadas) para cada soma.
   type Cell = { cost: number; counts: number[] } | null;
@@ -98,12 +123,111 @@ export function distributeStack(chips: KitChip[], caps: number[], total: number)
         if (!current || cost < current.cost) next[at] = { cost, counts: [...cell.counts, count] };
       }
     }
+    // Depois das duas menores cores, a soma é o valor delas: corta quem tem pouca ficha pequena.
+    if (i === 1 && minSmall > 0) for (let sum = 0; sum * unit < minSmall && sum <= target; sum++) next[sum] = null;
     best = next;
   });
 
   const found = best[target];
   if (!found) return null;
   return sorted.map((chip, i) => ({ color: chip.color, value: chip.value, count: found.counts[i] }));
+}
+
+/** O add-on padrão dá 4 vezes o stack inicial em fichas (o comum no poker). O host pode mudar. */
+export const ADDON_MULTIPLIER = 4;
+
+/** Uma cor que falta no kit: quantas fichas a mais seriam precisas. */
+export type ChipShortage = { color: string; value: number; missing: number };
+
+/** Fichas que sobram no kit depois de tirar `entries` vezes cada stack (nunca negativo). */
+export function kitLeft(kit: KitChip[], uses: { stack: StackChip[]; times: number }[]): KitChip[] {
+  return sortChips(kit).map((chip) => {
+    const used = uses.reduce(
+      (sum, use) =>
+        sum + use.times * (use.stack.find((c) => c.color === chip.color && c.value === chip.value)?.count ?? 0),
+      0,
+    );
+    return { ...chip, quantity: Math.max(0, chip.quantity - used) };
+  });
+}
+
+/**
+ * Quanto falta de cada cor para todas as entradas (`stack` × `times`). Vazio = o kit dá conta.
+ */
+export function kitShortage(kit: KitChip[], uses: { stack: StackChip[]; times: number }[]): ChipShortage[] {
+  const colors = new Map<string, ChipShortage>();
+  for (const use of uses) {
+    for (const chip of use.stack) {
+      if (chip.count === 0 || use.times === 0) continue;
+      const key = `${chip.color}-${chip.value}`;
+      const entry = colors.get(key) ?? { color: chip.color, value: chip.value, missing: 0 };
+      entry.missing += chip.count * use.times;
+      colors.set(key, entry);
+    }
+  }
+  return sortChips(
+    [...colors.values()]
+      .map((need) => {
+        const inKit = kit.find((k) => k.color === need.color && k.value === need.value)?.quantity ?? 0;
+        return { ...need, missing: need.missing - inKit };
+      })
+      .filter((need) => need.missing > 0),
+  );
+}
+
+/** "12 Vermelhas (50) e 3 Pretas (1000)" */
+export function formatShortage(shortage: ChipShortage[]): string {
+  const parts = shortage.map((s) => `${s.missing} ${s.color} (${s.value})`);
+  return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+}
+
+/** Rebuy: mesmo valor do stack inicial; algumas fichas pequenas (ele cai nos primeiros níveis) e o resto maior. */
+const REBUY_OPTIONS: DistributeOptions = { minimums: [], wanted: [4, 4, 4, 2, 1], maxShare: 2 };
+/** Add-on: no intervalo, com os blinds mais altos: de preferência fichas grandes. */
+const ADDON_OPTIONS: DistributeOptions = { minimums: [], wanted: [0, 0, 2, 4, 8, 4], maxShare: 1 };
+
+/** Fichas do rebuy (valor = stack inicial), tiradas do que sobra no kit. Sem kit suficiente, a melhor possível. */
+export function rebuyStackFor(kit: KitChip[], left: KitChip[], startingStack: number, rebuys: number): StackChip[] {
+  const sorted = sortChips(kit);
+  const fromLeft = rebuys > 0 ? left.map((c) => Math.min(30, Math.floor(c.quantity / rebuys))) : [];
+  return (
+    (rebuys > 0 ? distributeStack(sorted, fromLeft, startingStack, REBUY_OPTIONS) : null) ??
+    distributeStack(
+      sorted,
+      sorted.map(() => 30),
+      startingStack,
+      REBUY_OPTIONS,
+    ) ??
+    distributeStack(
+      sorted,
+      sorted.map(() => 60),
+      startingStack,
+      { ...REBUY_OPTIONS, maxShare: 1 },
+    ) ??
+    sorted.map((c) => ({ color: c.color, value: c.value, count: 0 }))
+  );
+}
+
+/** Fichas do add-on (`chips` pontos), tiradas do que sobra no kit. Sem kit suficiente, a melhor possível. */
+export function addonStackFor(kit: KitChip[], left: KitChip[], chips: number, players: number): StackChip[] {
+  const sorted = sortChips(kit);
+  const fromLeft = left.map((c) => Math.min(40, Math.floor(c.quantity / Math.max(1, players))));
+  return (
+    distributeStack(sorted, fromLeft, chips, ADDON_OPTIONS) ??
+    distributeStack(
+      sorted,
+      sorted.map(() => 40),
+      chips,
+      ADDON_OPTIONS,
+    ) ??
+    distributeStack(
+      sorted,
+      sorted.map(() => 200),
+      chips,
+      ADDON_OPTIONS,
+    ) ??
+    sorted.map((c) => ({ color: c.color, value: c.value, count: 0 }))
+  );
 }
 
 /** Rebuys previstos para planejar as fichas: metade dos jogadores (limitado pelo máximo por pessoa). */
@@ -151,6 +275,9 @@ export function generateStructure(input: StructureInput): Structure {
     return {
       startingStack: 0,
       stack: [],
+      rebuyStack: [],
+      addonChips: 0,
+      addonStack: [],
       levels: [],
       rebuyUntilLevel: null,
       expectedChipsInPlay: 0,
@@ -159,39 +286,84 @@ export function generateStructure(input: StructureInput): Structure {
     };
   }
 
-  // ---------- Stack inicial ----------
+  // ---------- Stack inicial, rebuy e add-on ----------
   const rebuys = expectedRebuys(players, input.rebuy);
   const addons = input.addon.enabled ? players : 0;
-  const planned = players + rebuys + addons;
   const smallest = kit[0].value;
+  const levelMinutesEarly = Math.max(1, Math.round(input.levelMinutes));
+  const levelsPerBreakEarly = Math.max(1, Math.round((breakEvery ?? 60) / levelMinutesEarly));
+  // Big blind do último nível antes do primeiro intervalo: as fichas pequenas do stack pagam 5 desses sem troca.
+  const earlyLadder = bigBlindLadder(smallest, Number.MAX_SAFE_INTEGER);
+  let earlyBigBlind = 2 * smallest;
+  for (let i = 1; i < levelsPerBreakEarly; i++) {
+    earlyBigBlind = pickBigBlind(earlyLadder, earlyBigBlind, earlyBigBlind, smallest) ?? earlyBigBlind;
+  }
+  const startOptions = (minSmallValue: number, minimums: number[]): DistributeOptions => ({
+    minimums,
+    wanted: [12, 8, 4, 3, 2],
+    maxShare: 4,
+    minSmallValue,
+  });
 
-  const tryStacks = (entries: number): StackChip[] | null => {
-    const caps = kit.map((c) => Math.min(20, Math.floor(c.quantity / entries)));
-    const maxStack = kit.reduce((sum, c, i) => sum + c.value * caps[i], 0);
-    // (o limite de 1/3 por ficha é aplicado dentro de distributeStack)
-    const target = Math.min(200 * smallest, maxStack);
-    for (const step of [40, 20, 10, 4, 1].map((m) => m * smallest)) {
-      for (let total = Math.floor(target / step) * step; total >= target * 0.6 && total > 0; total -= step) {
-        const stack = distributeStack(kit, caps, total);
-        if (stack) return stack;
-      }
-    }
-    return null;
+  /** Rebuy e add-on que cabem no que sobra do kit depois dos stacks (null = não cabem). */
+  const entriesFor = (stack: StackChip[], total: number) => {
+    const left = kitLeft(kit, [{ stack, times: players }]);
+    const rebuyStack =
+      rebuys > 0
+        ? distributeStack(
+            kit,
+            left.map((c) => Math.min(30, Math.floor(c.quantity / rebuys))),
+            total,
+            REBUY_OPTIONS,
+          )
+        : rebuyStackFor(kit, left, total, 0);
+    if (!rebuyStack) return null;
+    if (!addons) return { rebuyStack, addonStack: [] as StackChip[] };
+    const left2 = kitLeft(left, [{ stack: rebuyStack, times: rebuys }]);
+    const addonStack = distributeStack(
+      kit,
+      left2.map((c) => Math.min(40, Math.floor(c.quantity / addons))),
+      ADDON_MULTIPLIER * total,
+      ADDON_OPTIONS,
+    );
+    return addonStack ? { rebuyStack, addonStack } : null;
   };
 
-  let stack = tryStacks(planned);
-  if (!stack) {
-    stack = tryStacks(players);
-    if (stack) {
-      warnings.push(
-        `Com rebuys e add-on o kit pode não dar: ele monta ${stacksAvailable(kit, stack)} stacks e podem ser precisos ${planned}.`,
-      );
+  // Do stack de ~100 big blinds para baixo: o primeiro em que tudo cabe no kit; senão, o maior que dá para todos.
+  const target = 200 * smallest;
+  const step = 5 * smallest;
+  let chosen: { stack: StackChip[]; rebuyStack: StackChip[]; addonStack: StackChip[] } | null = null;
+  let fallback: StackChip[] | null = null;
+  // `share` = parte do kit que os stacks iniciais podem usar de cada cor (o resto fica para rebuys e add-ons).
+  // Se o kit não deixa, afrouxa: primeiro sem o mínimo em valor, depois com menos fichas pequenas.
+  const attempts = [
+    { minSmall: 5 * earlyBigBlind, minimums: [8, 3] },
+    { minSmall: 0, minimums: [8, 3] },
+    { minSmall: 0, minimums: [4, 2] },
+  ];
+  for (const { minSmall, minimums } of attempts) {
+    for (let total = target; total >= target / 4 && !chosen; total -= step) {
+      for (const share of [0.5, 0.7, 1]) {
+        const caps = kit.map((c) => Math.min(20, Math.floor((c.quantity * share) / players)));
+        const stack = distributeStack(kit, caps, total, startOptions(minSmall, minimums));
+        if (!stack) continue;
+        if (share === 1) fallback ??= stack;
+        const entries = entriesFor(stack, total);
+        if (entries) {
+          chosen = { stack, ...entries };
+          break;
+        }
+      }
     }
+    if (chosen || fallback) break;
   }
-  if (!stack) {
+  if (!chosen && !fallback) {
     return {
       startingStack: 0,
       stack: [],
+      rebuyStack: [],
+      addonChips: 0,
+      addonStack: [],
       levels: [],
       rebuyUntilLevel: null,
       expectedChipsInPlay: 0,
@@ -199,20 +371,45 @@ export function generateStructure(input: StructureInput): Structure {
       warnings: [`O kit não tem fichas suficientes para ${players} jogadores.`],
     };
   }
+  const stack = chosen?.stack ?? fallback!;
   const startingStack = stackTotal(stack);
+  const addonChips = input.addon.enabled ? ADDON_MULTIPLIER * startingStack : 0;
+  let rebuyStack: StackChip[];
+  let addonStack: StackChip[];
+  if (chosen) {
+    ({ rebuyStack, addonStack } = chosen);
+  } else {
+    const left = kitLeft(kit, [{ stack, times: players }]);
+    rebuyStack = rebuyStackFor(kit, left, startingStack, rebuys);
+    addonStack = addons
+      ? addonStackFor(kit, kitLeft(left, [{ stack: rebuyStack, times: rebuys }]), addonChips, addons)
+      : [];
+    const shortage = kitShortage(kit, [
+      { stack, times: players },
+      { stack: rebuyStack, times: rebuys },
+      { stack: addonStack, times: addons },
+    ]);
+    if (shortage.length) {
+      warnings.push(
+        `O kit dá para os stacks iniciais, mas se metade pedir rebuy e todos fizerem add-on faltam ${formatShortage(shortage)}.`,
+      );
+    }
+  }
+  const smallValue = stack.slice(0, 2).reduce((sum, c) => sum + c.count * c.value, 0);
+  if (smallValue < 5 * earlyBigBlind) {
+    warnings.push(
+      `Poucas fichas pequenas: no começo pode ser preciso trocar ficha para pagar os blinds. Um kit com mais ${kit[0].color} e ${kit[1].color} ajuda.`,
+    );
+  }
   if (startingStack < 40 * smallest) {
     warnings.push(`O stack ficou pequeno (${startingStack}): o torneio vai ser rápido. Um kit maior ajuda.`);
-  }
-  const available = stacksAvailable(kit, stack);
-  if (available < planned && !warnings.length) {
-    warnings.push(`O kit monta ${available} stacks e, com rebuys e add-on, podem ser precisos ${planned}.`);
   }
 
   // ---------- Níveis ----------
   // O torneio dura o que precisar: a escada de blinds sobe um degrau por nível (50, 100, 150, 200, 250, 300, 400…)
   // até o big blind chegar a ~1/25 das fichas em jogo, e depois vêm 3 níveis de reserva.
   const levelMinutes = Math.max(1, Math.round(input.levelMinutes));
-  const expectedChipsInPlay = startingStack * (players + rebuys) + startingStack * Math.round(addons * 0.75);
+  const expectedChipsInPlay = startingStack * (players + rebuys) + addonChips * Math.round(addons * 0.75);
   const firstBigBlind = 2 * smallest;
   const lastBigBlind = Math.max(firstBigBlind * 4, expectedChipsInPlay / 25);
   const ladder = bigBlindLadder(smallest, expectedChipsInPlay * 2);
@@ -244,7 +441,7 @@ export function generateStructure(input: StructureInput): Structure {
       const current = kit[minChipIndex];
       const nextChip = kit[minChipIndex + 1];
       if (nextChip && minChipIndex < kit.length - 2 && next / 2 >= Math.max(2 * nextChip.value, 4 * current.value)) {
-        colorUp = `Trocar as fichas ${current.color} (${current.value}) por ${nextChip.color} (${nextChip.value})`;
+        colorUp = colorUpText(current, nextChip);
         minChipIndex++;
       }
       levels.push({
@@ -262,7 +459,18 @@ export function generateStructure(input: StructureInput): Structure {
   while (levels.length > 0 && levels[levels.length - 1].kind === 'break') levels.pop();
   const generated = levels.filter((l) => l.kind === 'level').length;
   const until = rebuyLevel === null ? null : Math.min(rebuyLevel, Math.max(1, generated - 1));
-  return { startingStack, stack, levels, rebuyUntilLevel: until, expectedChipsInPlay, levelMinutes, warnings };
+  return {
+    startingStack,
+    stack,
+    rebuyStack,
+    addonChips,
+    addonStack,
+    levels,
+    rebuyUntilLevel: until,
+    expectedChipsInPlay,
+    levelMinutes,
+    warnings,
+  };
 }
 
 /**
@@ -361,4 +569,10 @@ export function checkStructure(levels: StructureLevel[]): string[] {
 export function stackRows(stack: StackChip[]): { rows: (StackChip & { total: number })[]; total: number } {
   const rows = stack.filter((c) => c.count > 0).map((c) => ({ ...c, total: c.count * c.value }));
   return { rows, total: rows.reduce((sum, r) => sum + r.total, 0) };
+}
+
+/** "Trocar as fichas Branca (10) por Vermelha (50): cada 5 Branca = 1 Vermelha" */
+export function colorUpText(from: { color: string; value: number }, to: { color: string; value: number }): string {
+  const base = `Trocar as fichas ${from.color} (${from.value}) por ${to.color} (${to.value})`;
+  return to.value % from.value === 0 ? `${base}: cada ${to.value / from.value} ${from.color} = 1 ${to.color}` : base;
 }

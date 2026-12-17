@@ -22,12 +22,12 @@ import { DEFAULT_CHIP_COUNT } from '@/lib/chipCount';
 import { formatBRL, type Cents } from '@/lib/money';
 import { checkPrizePercents } from '@/lib/prizes';
 import {
+  ADDON_MULTIPLIER,
   checkStructure,
   generateStructure,
   levelNumbers,
   placeBreaks,
   resizeLevels,
-  stacksAvailable,
   stackTotal,
   structureMinutes,
   type KitChip,
@@ -39,8 +39,10 @@ import {
   checkSettings,
   DEFAULT_BREAKS,
   draftFromGenerated,
+  entryStacks,
   estimatedPool,
   markAddonBreak,
+  recomputeEntries,
   type BreakSettings,
   type SetupInput,
   type TournamentDraft,
@@ -433,10 +435,36 @@ function DraftEditor({
     ]);
   }
 
+  // Muda quando o app refaz as fichas do rebuy e do add-on (os campos começam de novo com os números novos).
+  const [entriesVersion, setEntriesVersion] = useState(0);
+
   function setStackCount(index: number, count: number | null) {
     const stack = settings.stack.map((chip, i) => (i === index ? { ...chip, count: count ?? 0 } : chip));
     const total = stackTotal(stack);
-    setSettings({ stack, startingStack: total, addon: { ...settings.addon, chips: total } });
+    // O rebuy vale o stack inicial e o add-on 4 vezes ele: as fichas dos dois são refeitas.
+    setSettings({
+      stack,
+      startingStack: total,
+      ...recomputeEntries(kit, { ...settings, stack, startingStack: total }),
+    });
+    setEntriesVersion((v) => v + 1);
+  }
+
+  function setRebuyCount(index: number, count: number | null) {
+    const rebuyStack = entries.rebuy.map((chip, i) => (i === index ? { ...chip, count: count ?? 0 } : chip));
+    setSettings({ rebuyStack });
+  }
+
+  function setAddonCount(index: number, count: number | null) {
+    const addonStack = (entries.addon ?? settings.stack.map((c) => ({ ...c, count: 0 }))).map((chip, i) =>
+      i === index ? { ...chip, count: count ?? 0 } : chip,
+    );
+    setSettings({ addonStack, addon: { ...settings.addon, chips: stackTotal(addonStack) } });
+  }
+
+  function remakeEntries() {
+    setSettings(recomputeEntries(kit, settings));
+    setEntriesVersion((v) => v + 1);
   }
 
   function addLevel() {
@@ -506,7 +534,8 @@ function DraftEditor({
   }
 
   const pool = estimatedPool(settings);
-  const stacksInKit = stacksAvailable(kit, settings.stack);
+  const entries = entryStacks(settings);
+  const rebuyTotal = stackTotal(entries.rebuy);
 
   return (
     <Screen
@@ -538,7 +567,9 @@ function DraftEditor({
         </Card>
       ) : null}
       {initial.warnings
-        .filter((w) => w.includes('stack ficou pequeno') || w.includes('chegam ao máximo'))
+        .filter(
+          (w) => w.includes('stack ficou pequeno') || w.includes('chegam ao máximo') || w.includes('Poucas fichas'),
+        )
         .map((w) => (
           <Card key={w} style={styles.warningCard}>
             <AppText variant="label" style={styles.warning}>
@@ -562,9 +593,51 @@ function DraftEditor({
           />
         ))}
         <AppText variant="caption">
-          O kit monta {stacksInKit} stacks assim (contando rebuys e add-ons de quem pedir).
+          As fichas pequenas pagam os primeiros blinds sem troca. Mudar o stack refaz as fichas do rebuy e do add-on.
         </AppText>
       </Card>
+
+      {/* Rebuy e add-on: mesmo valor de sempre, com fichas próprias (o que sobra no kit, de preferência as grandes) */}
+      {settings.rebuy.enabled ? (
+        <Card>
+          <AppText variant="heading">Fichas do rebuy</AppText>
+          <AppText variant="number" style={rebuyTotal === settings.startingStack ? styles.gold : styles.blocking}>
+            {formatChipValue(rebuyTotal)}
+          </AppText>
+          {entries.rebuy.map((chip, i) => (
+            <NumberField
+              key={`rebuy-${chip.color}-${chip.value}-${entriesVersion}`}
+              label={`${chip.color} (${formatChipValue(chip.value)})`}
+              value={chip.count}
+              onChange={(count) => setRebuyCount(i, count)}
+            />
+          ))}
+          <AppText variant="caption">
+            O rebuy vale o stack inicial ({formatChipValue(settings.startingStack)}), com fichas que sobram no kit.
+          </AppText>
+        </Card>
+      ) : null}
+      {settings.addon.enabled ? (
+        <Card>
+          <AppText variant="heading">Fichas do add-on</AppText>
+          <AppText variant="number" style={styles.gold}>
+            {formatChipValue(settings.addon.chips)}
+          </AppText>
+          {(entries.addon ?? settings.stack.map((c) => ({ ...c, count: 0 }))).map((chip, i) => (
+            <NumberField
+              key={`addon-${chip.color}-${chip.value}-${entriesVersion}`}
+              label={`${chip.color} (${formatChipValue(chip.value)})`}
+              value={chip.count}
+              onChange={(count) => setAddonCount(i, count)}
+            />
+          ))}
+          <AppText variant="caption">
+            Padrão: {ADDON_MULTIPLIER} vezes o stack inicial, quase tudo em fichas grandes (o add-on é no intervalo, com
+            os blinds mais altos).
+          </AppText>
+          <Button title="Refazer fichas do rebuy e do add-on" variant="ghost" compact onPress={remakeEntries} />
+        </Card>
+      ) : null}
 
       {/* Entradas e intervalos: resumo do que veio da primeira tela; "Mudar" abre os campos */}
       <Card>
@@ -651,14 +724,6 @@ function DraftEditor({
             value={settings.rebuy.untilLevel}
             hint="Depois desse nível (e do intervalo do add-on) não entra mais ninguém."
             onChange={(untilLevel) => setSettings({ rebuy: { ...settings.rebuy, untilLevel } })}
-          />
-        ) : null}
-        {settings.addon.enabled ? (
-          <NumberField
-            key={`addon-chips-${settings.startingStack}`}
-            label="Fichas do add-on"
-            value={settings.addon.chips}
-            onChange={(chips) => setSettings({ addon: { ...settings.addon, chips: chips ?? 0 } })}
           />
         ) : null}
         {settings.addon.enabled ? (

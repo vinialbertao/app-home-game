@@ -7,7 +7,8 @@ import { useNow } from '@/hooks/tournamentAlerts';
 import { blindsText, clockState, levelTimeline, type TimelineRow } from '@/lib/clock';
 import { formatChipValue } from '@/lib/kit';
 import { formatBRL } from '@/lib/money';
-import { stackRows } from '@/lib/structure';
+import { stackRows, type StackChip } from '@/lib/structure';
+import { entryStacks } from '@/lib/tournament';
 import { useServerOffset } from '@/services/shotClock';
 import { useTournament, type TournamentGame } from '@/services/tournament';
 import { colors, radius, spacing } from '@/theme';
@@ -47,7 +48,7 @@ function LevelsAndChips({ game }: { game: TournamentGame }) {
 
   const { settings } = game;
   const stack = stackRows(settings.stack);
-  const addonSameAsStack = settings.addon.chips === settings.startingStack;
+  const entries = entryStacks(settings);
 
   return (
     <Screen>
@@ -70,24 +71,7 @@ function LevelsAndChips({ game }: { game: TournamentGame }) {
       {/* Fichas e valores de cada entrada */}
       <Card>
         <AppText variant="heading">Stack inicial</AppText>
-        {stack.rows.map((chip) => (
-          <View key={chip.color} style={styles.chipRow}>
-            <AppText style={styles.flex}>
-              {chip.color} ({formatChipValue(chip.value)})
-            </AppText>
-            <AppText variant="number">
-              {chip.count} × {formatChipValue(chip.value)} = {formatChipValue(chip.total)}
-            </AppText>
-          </View>
-        ))}
-        <View style={[styles.chipRow, styles.totalRow]}>
-          <AppText variant="label" style={styles.flex}>
-            Total
-          </AppText>
-          <AppText variant="number" style={styles.gold}>
-            {formatChipValue(stack.total)}
-          </AppText>
-        </View>
+        <ChipRows stack={settings.stack} />
         <AppText variant="caption">Buy-in {formatBRL(settings.buyinCents)}</AppText>
       </Card>
 
@@ -96,8 +80,9 @@ function LevelsAndChips({ game }: { game: TournamentGame }) {
         {settings.rebuy.enabled ? (
           <>
             <AppText>
-              {formatBRL(settings.buyinCents)} · as mesmas fichas do stack inicial ({formatChipValue(stack.total)})
+              {formatBRL(settings.buyinCents)} · {formatChipValue(stack.total)} em fichas (o mesmo do stack inicial)
             </AppText>
+            <ChipRows stack={entries.rebuy} />
             <AppText variant="caption">
               {settings.rebuy.maxPerPlayer === null
                 ? 'Sem limite por pessoa'
@@ -118,8 +103,8 @@ function LevelsAndChips({ game }: { game: TournamentGame }) {
           <>
             <AppText>
               {formatBRL(settings.addon.cents)} · {formatChipValue(settings.addon.chips)} em fichas
-              {addonSameAsStack ? ' (as mesmas do stack inicial)' : ''}
             </AppText>
+            {entries.addon ? <ChipRows stack={entries.addon} /> : null}
             <AppText variant="caption">Um por pessoa, só no intervalo do add-on.</AppText>
           </>
         ) : (
@@ -127,6 +112,33 @@ function LevelsAndChips({ game }: { game: TournamentGame }) {
         )}
       </Card>
     </Screen>
+  );
+}
+
+/** Fichas por cor ("8 × 25 = 200") e o total. */
+function ChipRows({ stack }: { stack: StackChip[] }) {
+  const { rows, total } = stackRows(stack);
+  return (
+    <>
+      {rows.map((chip) => (
+        <View key={`${chip.color}-${chip.value}`} style={styles.chipRow}>
+          <AppText style={styles.flex}>
+            {chip.color} ({formatChipValue(chip.value)})
+          </AppText>
+          <AppText variant="number">
+            {chip.count} × {formatChipValue(chip.value)} = {formatChipValue(chip.total)}
+          </AppText>
+        </View>
+      ))}
+      <View style={[styles.chipRow, styles.totalRow]}>
+        <AppText variant="label" style={styles.flex}>
+          Total
+        </AppText>
+        <AppText variant="number" style={styles.gold}>
+          {formatChipValue(total)}
+        </AppText>
+      </View>
+    </>
   );
 }
 
