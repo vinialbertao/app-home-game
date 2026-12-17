@@ -48,6 +48,8 @@ src/app/            telas (Expo Router: cada arquivo é uma rota)
   games/[gameId]/tournament.tsx    Torneio em jogo: relógio dos níveis, mesas, dealer, Rebuy/Caiu/Add-on, balanceamento,
                                    mesa final, premiação ao vivo, voz e vibração
   games/[gameId]/late-player.tsx   Quem chegou atrasado (da lista do grupo ou nome novo)
+  games/[gameId]/levels.tsx        Níveis e fichas (modal ao tocar no relógio): níveis com o atual destacado, stack por cor,
+                                   rebuy e add-on; para todos
   games/[gameId]/deal.tsx          Acordo na mesa final (host digita os prêmios; dividir igual / pelas fichas)
   games/[gameId]/result.tsx        Resultado do torneio: classificação, saldo, acerto via host, WhatsApp, reabrir
   games/[gameId]/chips/[gamePlayerId].tsx  Contagem de fichas do torneio (por cor ou total), do jogador ou lançada por outro
@@ -233,6 +235,7 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
 - [ ] Correções do teste de 05/12 (antes de lapidar o visual), em 4 blocos testados no iPhone:
   - [x] Bloco 1 — erros: salvar estrutura, relógio piscando, tela do grupo atualizando; testado no iPhone em 17/12
   - [ ] Bloco 2 — torneio em jogo: tocar no relógio abre níveis + distribuição de fichas; corrigir a própria contagem
+    (código pronto em 17/12)
   - [ ] Bloco 3 — rever `distributeStack` (primeiros blinds, color up, kit para rebuys e add-ons)
   - [ ] Bloco 4 — relógio da jogada pela posição na mesa (botão "Próximo")
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
@@ -341,21 +344,17 @@ Decisões tomadas:
   ícone e splash, e acabamento das telas pelo `src/theme` e pelos componentes (03/12).
 - Correções do teste (17/12): na tela da estrutura, "Nome da estrutura" fica no topo e os problemas ao salvar ou
   começar aparecem num alerta (antes o aviso ficava no fim da tela, longe dos botões fixos, e parecia que não salvava).
+- Torneio em jogo (17/12): tocar no relógio dos níveis abre "Níveis e fichas" para todos: o nível atual no topo (os que
+  passaram ficam escondidos, com "Ver os N que já passaram"), stack inicial por cor, rebuy (= stack inicial) e add-on.
+  Com a contagem de fichas ligada, quem está vivo conta ou corrige a própria contagem a qualquer hora ("Corrigir" na
+  própria linha do ranking e em "Meu resumo"); a tela abre com a contagem da rodada já preenchida.
 Pendências do teste com os amigos (05/12), para corrigir depois:
-- Tela do torneio em jogo: mostrar a distribuição de fichas (stack inicial por cor, rebuy e add-on), para o host
-  não se perder depois de começar. Hoje ela só aparece na estrutura, que fica escondida quando o torneio começa.
 - Rever a distribuição de fichas do stack inicial (`distributeStack`): pensar nos blinds dos primeiros níveis, para
   ninguém precisar trocar ficha logo no começo, e nas trocas de cor (color up) durante o jogo. E garantir que o kit
   dá para todos os buy-ins, rebuys e add-ons previstos, sem aparecer que as fichas não dão.
 - Relógio da jogada pela posição na mesa: em vez de tocar no nome de quem tem a vez (em qualquer ordem), um botão só
   "Próximo" passa a ação para o próximo lugar, na ordem da mesa. O app segue o botão do dealer (antes do flop começa
   depois do big blind; depois do flop, à esquerda do botão) e quem já foldou sai da volta.
-- Corrigir a própria contagem de fichas: depois de enviar, o aviso "Hora de contar" some e o ranking não mostra
-  "Lançar" na própria linha (`canLaunch` exclui a pessoa), então ninguém corrige a própria contagem errada. Mostrar
-  "Corrigir minha contagem" (na própria linha do ranking ou no "Meu resumo") enquanto a contagem estiver ligada.
-- Ver os níveis no torneio em jogo: tocar no painel do relógio dos níveis abre a lista de níveis e intervalos do
-  torneio (blinds, ante, minutos, color up, add-on), com o nível atual destacado. Hoje a lista só aparece na tela da
-  estrutura, que fica escondida depois que o torneio começa. Pode juntar com a distribuição de fichas (1º item).
 - Expo Go: cada celular precisa estar logado na mesma conta Expo do computador que roda o `npx expo start` (regra do
   Expo Go). Para os testes: o host loga a própria conta Expo no Expo Go de cada um e sai depois. Some com o
   TestFlight (Fase 7).

@@ -78,10 +78,10 @@ export function RankingCard({
               </View>
               {row.canLaunch ? (
                 <Button
-                  title="Lançar"
+                  title={row.isMe ? 'Corrigir' : 'Lançar'}
                   variant="ghost"
                   compact
-                  accessibilityLabel={`Lançar a contagem de ${row.name}`}
+                  accessibilityLabel={row.isMe ? 'Corrigir minha contagem' : `Lançar a contagem de ${row.name}`}
                   onPress={() => onLaunch(row.id)}
                 />
               ) : null}

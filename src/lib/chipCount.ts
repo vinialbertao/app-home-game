@@ -147,3 +147,9 @@ export function checkChipCount(settings: ChipCountSettings | undefined): string 
     return 'A contagem de fichas é a cada 1 nível ou mais.';
   return null;
 }
+
+/** A contagem (`countedAt`) vale para a rodada aberta? Mesma regra do "fresh" do ranking. Sem contagem = não. */
+export function countedThisRound(countedAt: string | null | undefined, roundStartedAt: string | null): boolean {
+  if (!countedAt) return false;
+  return roundStartedAt === null || Date.parse(countedAt) >= Date.parse(roundStartedAt);
+}

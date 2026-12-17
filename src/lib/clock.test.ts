@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { blindsText, clockState, formatClock, isAddonBreak, levelAnnouncement } from './clock';
+import { blindsText, clockState, formatClock, isAddonBreak, levelAnnouncement, levelTimeline } from './clock';
 import type { StructureLevel } from './structure';
 
 const MIN = 60_000;
@@ -72,5 +72,24 @@ describe('textos', () => {
         2,
       ),
     ).toBe('Intervalo de 10 minutos. Hora do add-on. Trocar as fichas Branca (25) por Vermelha (100).');
+  });
+});
+
+describe('levelTimeline', () => {
+  const list: StructureLevel[] = [
+    { kind: 'level', smallBlind: 25, bigBlind: 50, ante: 0, minutes: 20 },
+    { kind: 'break', minutes: 10, colorUp: null, addon: true },
+    { kind: 'level', smallBlind: 50, bigBlind: 100, ante: 0, minutes: 20 },
+  ];
+
+  it('marca o que passou, o atual e os próximos, numerando só os níveis', () => {
+    const rows = levelTimeline(list, 2);
+    expect(rows.map((r) => r.status)).toEqual(['past', 'current', 'next']);
+    expect(rows.map((r) => r.levelNumber)).toEqual([1, null, 2]);
+    expect(rows.map((r) => r.position)).toEqual([1, 2, 3]);
+  });
+
+  it('antes de começar, tudo é próximo', () => {
+    expect(levelTimeline(list, null).every((r) => r.status === 'next')).toBe(true);
   });
 });

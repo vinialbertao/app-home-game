@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ChipCountSettings, ChipPlayer } from '@/lib/chipCount';
 import type { Cents } from '@/lib/money';
 import { drawSeats, seatAt, type SeatedTable } from '@/lib/seating';
-import type { StructureLevel } from '@/lib/structure';
+import type { StackChip, StructureLevel } from '@/lib/structure';
 import type { TournamentDraft, TournamentSettings } from '@/lib/tournament';
 import type { ResultPlayer } from '@/lib/tournamentResult';
 
@@ -26,7 +26,7 @@ export type TournamentPlayer = {
   /** Buy-in, rebuys e add-on, com as fichas de cada um. */
   buyins: (BuyinEntry & { chips: number })[];
   /** Última contagem de fichas (5c+), ou null se nunca contou. */
-  chipCount: { chips: number; countedAt: string } | null;
+  chipCount: { chips: number; countedAt: string; byColor: StackChip[] | null } | null;
   /** Posição final de quem já caiu (14º, 13º...), ou null se ainda está no torneio. */
   eliminatedPosition: number | null;
   timeBanksUsed: number;
@@ -99,7 +99,7 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
       .eq('active', true)
       .order('number'),
     supabase.from('seats').select('table_id, seat_number, game_player_id').eq('game_id', gameId),
-    supabase.from('chip_stacks').select('game_player_id, chips, counted_at').eq('game_id', gameId),
+    supabase.from('chip_stacks').select('game_player_id, chips, counted_at, by_color').eq('game_id', gameId),
   ]);
   for (const result of [levels, players, buyins, eliminations, tables, seats, stacks]) {
     if (result.error) throw new Error('Não foi possível carregar o torneio.');
@@ -122,7 +122,13 @@ async function fetchTournament(gameId: string, userId: string): Promise<Tourname
       })),
     chipCount: (() => {
       const stack = stacks.data!.find((c) => c.game_player_id === gp.id);
-      return stack ? { chips: stack.chips, countedAt: stack.counted_at } : null;
+      return stack
+        ? {
+            chips: stack.chips,
+            countedAt: stack.counted_at,
+            byColor: (stack.by_color as unknown as StackChip[] | null) ?? null,
+          }
+        : null;
     })(),
     eliminatedPosition: eliminations.data!.find((e) => e.game_player_id === gp.id)?.position ?? null,
     timeBanksUsed: gp.time_banks_used,

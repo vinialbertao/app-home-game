@@ -356,3 +356,9 @@ export function checkStructure(levels: StructureLevel[]): string[] {
   });
   return problems;
 }
+
+/** Linhas do stack por cor (quantidade × valor = total) e o total, para mostrar a distribuição de fichas. */
+export function stackRows(stack: StackChip[]): { rows: (StackChip & { total: number })[]; total: number } {
+  const rows = stack.filter((c) => c.count > 0).map((c) => ({ ...c, total: c.count * c.value }));
+  return { rows, total: rows.reduce((sum, r) => sum + r.total, 0) };
+}

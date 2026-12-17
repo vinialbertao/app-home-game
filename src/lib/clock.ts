@@ -108,3 +108,25 @@ export function levelAnnouncement(
 export function isAddonBreak(state: ClockState | null): boolean {
   return state !== null && state.level.kind === 'break' && state.level.addon;
 }
+
+export type TimelineRow = {
+  /** Posição na lista (1 = primeiro item, contando intervalos). */
+  position: number;
+  level: StructureLevel;
+  /** Número do nível (1, 2, 3...) ou null se é intervalo. */
+  levelNumber: number | null;
+  status: 'past' | 'current' | 'next';
+};
+
+/**
+ * Lista de níveis e intervalos para mostrar no torneio em jogo: o que já passou, o atual e os próximos.
+ * `position` null = o torneio ainda não começou (tudo é "próximo").
+ */
+export function levelTimeline(levels: StructureLevel[], position: number | null): TimelineRow[] {
+  const numbers = levelNumbers(levels);
+  return levels.map((level, i) => {
+    const at = i + 1;
+    const status = position === null || at > position ? 'next' : at === position ? 'current' : 'past';
+    return { position: at, level, levelNumber: numbers[i], status };
+  });
+}

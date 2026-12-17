@@ -11,6 +11,7 @@ import {
   stacksAvailable,
   type StructureInput,
   type StructureLevel,
+  stackRows,
 } from './structure';
 
 const kit300 = [
@@ -230,5 +231,20 @@ describe('resizeLevels', () => {
       15,
     );
     expect(resized.map((l) => l.minutes)).toEqual([15, 10]);
+  });
+});
+
+describe('stackRows', () => {
+  it('multiplica quantidade por valor, pula cores zeradas e soma', () => {
+    const { rows, total } = stackRows([
+      { color: 'Branca', value: 25, count: 8 },
+      { color: 'Vermelha', value: 100, count: 0 },
+      { color: 'Verde', value: 500, count: 3 },
+    ]);
+    expect(rows).toEqual([
+      { color: 'Branca', value: 25, count: 8, total: 200 },
+      { color: 'Verde', value: 500, count: 3, total: 1500 },
+    ]);
+    expect(total).toBe(1700);
   });
 });

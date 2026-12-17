@@ -16,7 +16,7 @@ import {
   useRememberGroup,
 } from '@/components';
 import { useNow } from '@/hooks/tournamentAlerts';
-import { currentBigBlind, formatStack, sumByColor } from '@/lib/chipCount';
+import { countedThisRound, currentBigBlind, formatStack, sumByColor } from '@/lib/chipCount';
 import { clockState } from '@/lib/clock';
 import { formatChipValue } from '@/lib/kit';
 import {
@@ -74,9 +74,13 @@ export default function ChipCountScreen() {
 
 function ChipForm({ game, player }: { game: TournamentGame; player: TournamentPlayer }) {
   const report = useReportChips(game);
-  const [mode, setMode] = useState<Mode>('colors');
-  const [counts, setCounts] = useState<Record<string, number | null>>({});
-  const [total, setTotal] = useState<number | null>(null);
+  // Já contou nesta rodada: abre com a contagem anterior preenchida, para corrigir só o que errou.
+  const previous = countedThisRound(player.chipCount?.countedAt, game.chipRoundStartedAt) ? player.chipCount : null;
+  const [mode, setMode] = useState<Mode>(previous && !previous.byColor ? 'total' : 'colors');
+  const [counts, setCounts] = useState<Record<string, number | null>>(() =>
+    Object.fromEntries((previous?.byColor ?? []).map((c) => [c.color, c.count])),
+  );
+  const [total, setTotal] = useState<number | null>(previous && !previous.byColor ? previous.chips : null);
   const [error, setError] = useState<string | null>(null);
   const isMine = player.id === game.myGamePlayerId;
   const now = useNow(5000);

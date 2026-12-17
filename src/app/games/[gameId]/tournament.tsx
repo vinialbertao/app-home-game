@@ -496,6 +496,8 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   }
 
   const me = game.myGamePlayerId ? byId.get(game.myGamePlayerId) : undefined;
+  // Com a contagem ligada, quem ainda está no torneio pode contar ou corrigir a própria contagem a qualquer hora.
+  const canCorrectMine = !!me && chipOn && game.status === 'live' && me.eliminatedPosition === null;
   const myTable = me ? tables.find((t) => t.seats.some((s) => s.playerId === me.id)) : undefined;
   const mySeat = myTable?.seats.find((s) => s.playerId === me?.id)?.seat;
   const totalIn = game.players.reduce((sum, p) => sum + spentCents(p), 0);
@@ -508,6 +510,7 @@ function TournamentTables({ game }: { game: TournamentGame }) {
         <LevelClock
           state={state}
           canGoBack={state.position > 1}
+          onOpenDetails={() => router.push({ pathname: '/games/[gameId]/levels', params: { gameId: game.id } })}
           controls={
             game.isHost
               ? {
@@ -572,6 +575,14 @@ function TournamentTables({ game }: { game: TournamentGame }) {
               : ''}
             {me.buyins.some((b) => b.kind === 'addon') ? ' + add-on' : ''}
           </AppText>
+          {canCorrectMine && !mustCount ? (
+            <Button
+              title={me.chipCount ? 'Corrigir minha contagem' : 'Contar minhas fichas'}
+              variant="secondary"
+              compact
+              onPress={() => openChipCount(me.id)}
+            />
+          ) : null}
         </Card>
       ) : null}
 
@@ -742,7 +753,7 @@ function TournamentTables({ game }: { game: TournamentGame }) {
             stack: formatStack(r.chips, bigBlind),
             status: r.status,
             isMe: r.id === game.myGamePlayerId,
-            canLaunch: r.id !== game.myGamePlayerId && canLaunchFor(r.id),
+            canLaunch: r.id === game.myGamePlayerId ? canCorrectMine : canLaunchFor(r.id),
           }))}
           check={countCheck}
           roundOpen={roundOpen}

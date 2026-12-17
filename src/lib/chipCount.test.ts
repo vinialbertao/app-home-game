@@ -16,6 +16,7 @@ import {
   sumByColor,
   totalChips,
   type ChipPlayer,
+  countedThisRound,
 } from './chipCount';
 
 const on = { enabled: true, everyLevels: 2 };
@@ -151,5 +152,16 @@ describe('playedLevelNumber e currentBigBlind', () => {
   it('big blind: o do nível; no intervalo, o do próximo', () => {
     expect([1, 2, 3, 4].map((p) => currentBigBlind(levels, p))).toEqual([50, 100, 200, 200]);
     expect(currentBigBlind([lv(50), pause], 2)).toBe(50);
+  });
+});
+
+describe('countedThisRound', () => {
+  it('vale quando contou depois do começo da rodada', () => {
+    expect(countedThisRound('2026-12-05T20:10:00Z', '2026-12-05T20:00:00Z')).toBe(true);
+    expect(countedThisRound('2026-12-05T19:50:00Z', '2026-12-05T20:00:00Z')).toBe(false);
+  });
+  it('sem rodada aberta, qualquer contagem vale; sem contagem, não', () => {
+    expect(countedThisRound('2026-12-05T19:50:00Z', null)).toBe(true);
+    expect(countedThisRound(null, null)).toBe(false);
   });
 });

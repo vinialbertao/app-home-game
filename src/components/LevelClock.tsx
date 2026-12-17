@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { blindsText, formatClock, type ClockState } from '@/lib/clock';
 import { colors, spacing } from '@/theme';
@@ -18,10 +18,12 @@ type Props = {
     busy: boolean;
   };
   canGoBack: boolean;
+  /** Toque no relógio: abre a lista de níveis e a distribuição de fichas. */
+  onOpenDetails?: () => void;
 };
 
 /** Relógio grande do nível: nível, blinds, tempo que falta e o que vem depois. */
-export function LevelClock({ state, controls, canGoBack }: Props) {
+export function LevelClock({ state, controls, canGoBack, onOpenDetails }: Props) {
   const { level } = state;
   const almostOver = !state.paused && state.remainingMs <= 60_000;
   const title =
@@ -29,40 +31,53 @@ export function LevelClock({ state, controls, canGoBack }: Props) {
 
   return (
     <Card style={styles.card}>
-      <View style={styles.row}>
-        <AppText variant="label" style={styles.flex}>
-          {title}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ver níveis e fichas do torneio"
+        disabled={!onOpenDetails}
+        onPress={onOpenDetails}
+        style={({ pressed }) => [styles.details, pressed && styles.pressed]}
+      >
+        <View style={styles.row}>
+          <AppText variant="label" style={styles.flex}>
+            {title}
+          </AppText>
+          {state.paused ? (
+            <AppText variant="label" style={styles.paused}>
+              PAUSADO
+            </AppText>
+          ) : null}
+        </View>
+
+        {level.kind === 'level' ? (
+          <AppText variant="number" style={styles.blinds} accessibilityLabel={`Blinds ${blindsText(level)}`}>
+            {blindsText(level)}
+          </AppText>
+        ) : level.colorUp ? (
+          <AppText style={styles.gold}>{level.colorUp}</AppText>
+        ) : null}
+
+        <AppText
+          variant="number"
+          style={[styles.time, almostOver && styles.timeEnding]}
+          accessibilityLabel={`Faltam ${formatClock(state.remainingMs)}`}
+        >
+          {formatClock(state.remainingMs)}
         </AppText>
-        {state.paused ? (
-          <AppText variant="label" style={styles.paused}>
-            PAUSADO
+
+        <AppText variant="caption">
+          {state.ended
+            ? 'Acabaram os níveis da estrutura: o último nível continua.'
+            : state.nextLevel
+              ? `Próximo: ${blindsText(state.nextLevel)}${state.next?.kind === 'break' ? ' (depois do intervalo)' : ''}`
+              : 'Último nível'}
+        </AppText>
+        {onOpenDetails ? (
+          <AppText variant="caption" style={styles.hint}>
+            Toque para ver níveis e fichas ›
           </AppText>
         ) : null}
-      </View>
-
-      {level.kind === 'level' ? (
-        <AppText variant="number" style={styles.blinds} accessibilityLabel={`Blinds ${blindsText(level)}`}>
-          {blindsText(level)}
-        </AppText>
-      ) : level.colorUp ? (
-        <AppText style={styles.gold}>{level.colorUp}</AppText>
-      ) : null}
-
-      <AppText
-        variant="number"
-        style={[styles.time, almostOver && styles.timeEnding]}
-        accessibilityLabel={`Faltam ${formatClock(state.remainingMs)}`}
-      >
-        {formatClock(state.remainingMs)}
-      </AppText>
-
-      <AppText variant="caption">
-        {state.ended
-          ? 'Acabaram os níveis da estrutura: o último nível continua.'
-          : state.nextLevel
-            ? `Próximo: ${blindsText(state.nextLevel)}${state.next?.kind === 'break' ? ' (depois do intervalo)' : ''}`
-            : 'Último nível'}
-      </AppText>
+      </Pressable>
 
       {controls ? (
         <View style={styles.controls}>
@@ -100,6 +115,9 @@ export function LevelClock({ state, controls, canGoBack }: Props) {
 
 const styles = StyleSheet.create({
   card: { alignItems: 'stretch', borderColor: colors.gold },
+  details: { gap: spacing.sm },
+  pressed: { opacity: 0.7 },
+  hint: { textAlign: 'center', color: colors.gold },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   flex: { flex: 1 },
   paused: { color: colors.warning },
