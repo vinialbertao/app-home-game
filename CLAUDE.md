@@ -234,8 +234,8 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
     testada com dois celulares em 03/12
 - [ ] Correções do teste de 05/12 (antes de lapidar o visual), em 4 blocos testados no iPhone:
   - [x] Bloco 1 — erros: salvar estrutura, relógio piscando, tela do grupo atualizando; testado no iPhone em 17/12
-  - [ ] Bloco 2 — torneio em jogo: tocar no relógio abre níveis + distribuição de fichas; corrigir a própria contagem
-    (código pronto em 17/12)
+  - [x] Bloco 2 — torneio em jogo: tocar no relógio abre níveis + distribuição de fichas; corrigir a própria contagem;
+    testado no iPhone em 17/12
   - [ ] Bloco 3 — rever `distributeStack` (primeiros blinds, color up, kit para rebuys e add-ons)
   - [ ] Bloco 4 — relógio da jogada pela posição na mesa (botão "Próximo")
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
