@@ -520,9 +520,11 @@ export type GameSummary = {
 };
 
 /** Jogos do grupo, do mais novo para o mais antigo. */
-export function useGroupGames(groupId: string) {
+export function useGroupGames(groupId: string, { refresh = false }: { refresh?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.groupGames(groupId),
+    // Tela do grupo aberta: busca de novo a cada 5 s (o tempo real fica para a Fase 6).
+    refetchInterval: refresh ? 5000 : false,
     queryFn: async (): Promise<GameSummary[]> => {
       const { data, error } = await getSupabase()
         .from('games')
@@ -552,9 +554,11 @@ export type OpenSettlement = Settlement & {
 };
 
 /** Acertos do grupo que ainda não foram confirmados pelos dois lados ("dívida fica no grupo"). */
-export function useGroupOpenSettlements(groupId: string) {
+export function useGroupOpenSettlements(groupId: string, { refresh = false }: { refresh?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.groupSettlements(groupId),
+    // Tela do grupo aberta: busca de novo a cada 5 s (o tempo real fica para a Fase 6).
+    refetchInterval: refresh ? 5000 : false,
     queryFn: async (): Promise<OpenSettlement[]> => {
       const { data, error } = await getSupabase()
         .from('settlements')

@@ -87,13 +87,16 @@ Nada que não seja tela fica dentro de `src/app/`. Import com alias `@/` (= `src
   inicial e em Meus dados, e serve para o admin achar e vincular a pessoa na lista do grupo. Nunca é o `uuid` interno.
 - Timer do torneio é baseado no horário de início do nível salvo no Supabase (nunca um contador local).
 - Dados do servidor nas telas: sempre por hooks de `src/services` (TanStack Query). Depois de gravar, invalide
-  as chaves de `queryKeys`. Erros chegam às telas já em português (`throw new Error('…')`).
+  as chaves de `queryKeys` e devolva a promessa no `onSuccess` (a gravação só termina quando os dados novos chegam;
+  sem isso a tela vê o dado antigo e pode gravar de novo, como no relógio piscando de 05/12). Gravação automática
+  (relógio, rodada de contagem) guarda num `useRef` o que já gravou, para não repetir. Erros chegam às telas já em português (`throw new Error('…')`).
 - Formulário que edita dados do servidor: um componente filho que recebe os dados prontos e começa o
   `useState` com eles (não preencher em `useEffect`; o lint recusa).
 - Chave Pix do acerto: vale a do perfil de quem tem conta; a do jogador na lista é para quem não tem conta.
 - Pix: `src/lib/pix.ts` monta o "copia e cola" (BR Code do Banco Central, CRC16 testado com o exemplo do manual);
   o QR é desenhado com `react-native-qrcode-svg` (preto no branco: `colors.qrForeground/qrBackground`).
-- Atualização sozinha (`refetchInterval`): na contagem, todos a cada 3 s; fora dela, quem não é host a cada 5 s.
+- Atualização sozinha (`refetchInterval`): na contagem, todos a cada 3 s; fora dela, quem não é host a cada 5 s;
+  a tela do grupo (jogos e acertos pendentes) a cada 5 s enquanto está na frente (`useIsFocused`).
   O tempo real fica para a Fase 6, menos o relógio da jogada (`shot_clocks`), que já usa o tempo real do Supabase
   (`useShotClocks`; atualiza também a cada 10 s se o tempo real cair; cada tela abre o próprio canal, com nome único). Os relógios somam `useServerOffset` ao "agora"
   do celular, para todos contarem igual.
@@ -227,6 +230,11 @@ No Windows do dono, depois de `git pull` use `npm ci` (não `npm install`): segu
     nível); testada com dois celulares em 03/12
   - [x] 5d — Resultado (campeão, acordo na mesa final, classificação, acerto via host, WhatsApp, reabrir, histórico);
     testada com dois celulares em 03/12
+- [ ] Correções do teste de 05/12 (antes de lapidar o visual), em 4 blocos testados no iPhone:
+  - [ ] Bloco 1 — erros: salvar estrutura, relógio piscando, tela do grupo atualizando (código pronto em 17/12)
+  - [ ] Bloco 2 — torneio em jogo: tocar no relógio abre níveis + distribuição de fichas; corrigir a própria contagem
+  - [ ] Bloco 3 — rever `distributeStack` (primeiros blinds, color up, kit para rebuys e add-ons)
+  - [ ] Bloco 4 — relógio da jogada pela posição na mesa (botão "Próximo")
 - [ ] Lapidar o visual (entre as Fases 5 e 6) — logo, tela de entrada, nome "Mesa Final", ícone e splash, acabamento das telas
 - [ ] Fase 6 — Painel por link (TV e celulares)
 - [ ] Fase 7 — Testes e distribuição
@@ -331,29 +339,20 @@ Decisões tomadas:
 - Visual: fica o tema atual (verde de feltro + dourado). Entre as Fases 5 e 6 entra a etapa "Lapidar o visual":
   criar o logo, caprichar na tela de entrada (login hoje não tem logo nem nada), trocar o nome para "Mesa Final",
   ícone e splash, e acabamento das telas pelo `src/theme` e pelos componentes (03/12).
+- Correções do teste (17/12): na tela da estrutura, "Nome da estrutura" fica no topo e os problemas ao salvar ou
+  começar aparecem num alerta (antes o aviso ficava no fim da tela, longe dos botões fixos, e parecia que não salvava).
 Pendências do teste com os amigos (05/12), para corrigir depois:
 - Tela do torneio em jogo: mostrar a distribuição de fichas (stack inicial por cor, rebuy e add-on), para o host
   não se perder depois de começar. Hoje ela só aparece na estrutura, que fica escondida quando o torneio começa.
-- Tela do grupo: atualizar sozinha (jogos em andamento, acertos pendentes). Hoje, quem está nela quando o host cria
-  o torneio só vê o jogo saindo e entrando de novo. Precisa aparecer na hora.
 - Rever a distribuição de fichas do stack inicial (`distributeStack`): pensar nos blinds dos primeiros níveis, para
   ninguém precisar trocar ficha logo no começo, e nas trocas de cor (color up) durante o jogo. E garantir que o kit
   dá para todos os buy-ins, rebuys e add-ons previstos, sem aparecer que as fichas não dão.
-- "Salvar estrutura do grupo" não salva: no banco não há nenhuma estrutura com `is_saved = true` e nenhum erro no
-  log, então o pedido nem sai do app. Suspeita: a conferência antes de salvar (`saveStructure`: nome, níveis,
-  premiação, kit) recusa, e o aviso aparece no fim da tela, longe do botão. Mostrar o problema perto do botão (ou num
-  alerta) e conferir por que recusa.
 - Relógio da jogada pela posição na mesa: em vez de tocar no nome de quem tem a vez (em qualquer ordem), um botão só
   "Próximo" passa a ação para o próximo lugar, na ordem da mesa. O app segue o botão do dealer (antes do flop começa
   depois do big blind; depois do flop, à esquerda do botão) e quem já foldou sai da volta.
 - Corrigir a própria contagem de fichas: depois de enviar, o aviso "Hora de contar" some e o ranking não mostra
   "Lançar" na própria linha (`canLaunch` exclui a pessoa), então ninguém corrige a própria contagem errada. Mostrar
   "Corrigir minha contagem" (na própria linha do ranking ou no "Meu resumo") enquanto a contagem estiver ligada.
-- Relógio dos níveis piscando no intervalo: o placar do tempo com os botões voltar/pausar/pular fica piscando durante
-  o intervalo. Não há animação no código; suspeita: o celular do host entra num vai e volta do 'sync' do relógio
-  (`tournament.tsx`, efeito que chama `clockMutate({ kind: 'sync' })` quando `syncPosition !== game.currentLevel`):
-  se a posição calculada no intervalo não bate com a gravada, ele grava sem parar e os botões alternam entre
-  "ocupado" e normal. Conferir em `src/lib/clock.ts` a conta da posição no intervalo.
 - Ver os níveis no torneio em jogo: tocar no painel do relógio dos níveis abre a lista de níveis e intervalos do
   torneio (blinds, ante, minutos, color up, add-on), com o nível atual destacado. Hoje a lista só aparece na tela da
   estrutura, que fica escondida depois que o torneio começa. Pode juntar com a distribuição de fichas (1º item).

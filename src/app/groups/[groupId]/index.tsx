@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 
@@ -27,8 +27,10 @@ export default function GroupScreen() {
   const members = useMembers(groupId);
   const cashKit = useGroupKit(groupId, 'cash', group.data?.cashKitId);
   const tournamentKit = useGroupKit(groupId, 'tournament', group.data?.tournamentKitId);
-  const games = useGroupGames(groupId);
-  const openSettlements = useGroupOpenSettlements(groupId);
+  // Só atualiza sozinha enquanto a tela do grupo está na frente.
+  const focused = useIsFocused();
+  const games = useGroupGames(groupId, { refresh: focused });
+  const openSettlements = useGroupOpenSettlements(groupId, { refresh: focused });
   const [codeCopied, setCodeCopied] = useState(false);
 
   if (!group.data) {
@@ -119,11 +121,7 @@ export default function GroupScreen() {
           {formatInviteCode(group.data.inviteCode)}
         </AppText>
         <Button title="Mandar convite" variant="secondary" onPress={shareInvite} />
-        <Button
-          title={codeCopied ? 'Código copiado' : 'Copiar só o código'}
-          variant="ghost"
-          onPress={copyInviteCode}
-        />
+        <Button title={codeCopied ? 'Código copiado' : 'Copiar só o código'} variant="ghost" onPress={copyInviteCode} />
       </Card>
 
       <Card

@@ -352,7 +352,6 @@ function DraftEditor({
   // A lista de níveis começa resumida (só os primeiros) para a tela não ficar enorme.
   const [showAllLevels, setShowAllLevels] = useState(false);
   const [levelMinutesInput, setLevelMinutesInput] = useState<number | null>(initial.draft.settings.levelMinutes);
-  const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
 
   const { settings, levels } = draft;
   const numbers = levelNumbers(levels);
@@ -426,7 +425,7 @@ function DraftEditor({
   function confirmLevelMinutes() {
     const minutes = levelMinutesInput;
     if (!minutes || minutes < 1 || minutes > 240) {
-      return setMessage({ text: 'Cada nível dura de 1 a 240 minutos.', tone: 'error' });
+      return showProblems(['Cada nível dura de 1 a 240 minutos.']);
     }
     Alert.alert(`Níveis de ${minutes} minutos?`, 'Todos os níveis passam a ter esse tempo. Os blinds não mudam.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -461,14 +460,18 @@ function DraftEditor({
 
   const kitCheck = checkKit(kit, settings);
 
+  /** Os problemas aparecem num alerta: os botões ficam fixos embaixo e o fim da tela pode estar longe. */
+  function showProblems(problems: string[]) {
+    Alert.alert('Confira a estrutura', problems.join('\n\n'));
+  }
+
   function saveStructure() {
     const problems = [...checkStructure(levels), ...checkSettings(settings, levelCount)];
     if (kitCheck.blocking) problems.push(kitCheck.blocking);
     const prizeProblem = checkPrizePercents(settings.prizePercents);
     if (prizeProblem) problems.push(prizeProblem);
     if (!name.trim()) problems.push('Dê um nome para a estrutura, como "Torneio de sexta".');
-    if (problems.length) return setMessage({ text: problems.join('\n'), tone: 'error' });
-    setMessage(null);
+    if (problems.length) return showProblems(problems);
     if (kitCheck.warning) {
       Alert.alert('Pode faltar ficha', `${kitCheck.warning}\n\nSalvar mesmo assim?`, [
         { text: 'Voltar e ajustar', style: 'cancel' },
@@ -485,9 +488,9 @@ function DraftEditor({
       {
         onSuccess: (id) => {
           setSavedId(id);
-          setMessage({ text: 'Estrutura salva no grupo.', tone: 'success' });
+          Alert.alert('Estrutura salva', `"${name.trim()}" está na lista de estruturas do grupo.`);
         },
-        onError: (e) => setMessage({ text: e.message, tone: 'error' }),
+        onError: (e) => Alert.alert('Não foi possível salvar', e.message),
       },
     );
   }
@@ -497,8 +500,7 @@ function DraftEditor({
     if (kitCheck.blocking) problems.push(kitCheck.blocking);
     const prizeProblem = checkPrizePercents(settings.prizePercents);
     if (prizeProblem) problems.push(prizeProblem);
-    if (problems.length) return setMessage({ text: problems.join('\n'), tone: 'error' });
-    setMessage(null);
+    if (problems.length) return showProblems(problems);
     setPendingTournament({ groupId, name: name.trim() || 'Torneio', draft });
     router.push({ pathname: '/groups/[groupId]/tournament-start', params: { groupId } });
   }
@@ -521,6 +523,13 @@ function DraftEditor({
         </>
       }
     >
+      <TextField
+        label="Nome da estrutura"
+        value={name}
+        onChangeText={setName}
+        placeholder="Torneio de sexta"
+        maxLength={60}
+      />
       {kitCheck.blocking || kitCheck.warning ? (
         <Card style={kitCheck.blocking ? styles.blockingCard : styles.warningCard}>
           <AppText variant="label" style={kitCheck.blocking ? styles.blocking : styles.warning}>
@@ -771,15 +780,6 @@ function DraftEditor({
           </>
         ) : null}
       </Card>
-
-      <TextField
-        label="Nome da estrutura"
-        value={name}
-        onChangeText={setName}
-        placeholder="Torneio de sexta"
-        maxLength={60}
-      />
-      <FormMessage message={message?.text} tone={message?.tone} />
     </Screen>
   );
 }

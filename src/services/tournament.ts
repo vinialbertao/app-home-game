@@ -195,9 +195,15 @@ async function setSeating(gameId: string, tables: SeatedTable[]) {
   if (error) throw new Error('Não foi possível salvar as mesas. Só o host mexe nas mesas.');
 }
 
+/**
+ * Recarrega o torneio e a lista de jogos do grupo. Devolve a promessa: no `onSuccess` de uma gravação, a gravação
+ * só termina quando os dados novos chegam (senão a tela ainda vê o dado antigo e pode gravar de novo).
+ */
 function invalidate(game: { id: string; groupId: string }) {
-  queryClient.invalidateQueries({ queryKey: queryKeys.tournament(game.id) });
-  queryClient.invalidateQueries({ queryKey: queryKeys.groupGames(game.groupId) });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.tournament(game.id) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.groupGames(game.groupId) }),
+  ]);
 }
 
 type StartInput = {
@@ -431,9 +437,9 @@ export function useAddLatePlayer(game: TournamentGame) {
       await setSeating(game.id, seated.tables);
     },
     onSuccess: () => {
-      invalidate(game);
       queryClient.invalidateQueries({ queryKey: queryKeys.players(game.groupId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.members(game.groupId) });
+      return invalidate(game);
     },
   });
 }
@@ -532,11 +538,11 @@ export function useFinishTournament(game: { id: string; groupId: string }) {
       }
     },
     onSuccess: () => {
-      invalidate(game);
       queryClient.invalidateQueries({ queryKey: queryKeys.game(game.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.groupSettlements(game.groupId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.players(game.groupId) });
       queryClient.invalidateQueries({ queryKey: ['my-history'] });
+      return invalidate(game);
     },
   });
 }
@@ -552,10 +558,10 @@ export function useReopenTournament(game: { id: string; groupId: string }) {
       }
     },
     onSuccess: () => {
-      invalidate(game);
       queryClient.invalidateQueries({ queryKey: queryKeys.game(game.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.groupSettlements(game.groupId) });
       queryClient.invalidateQueries({ queryKey: ['my-history'] });
+      return invalidate(game);
     },
   });
 }

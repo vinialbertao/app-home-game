@@ -151,9 +151,20 @@ function TournamentTables({ game }: { game: TournamentGame }) {
   const { mutate: clockMutate, isPending: clockBusy } = clock;
   const syncPosition = state?.position ?? null;
   const syncStart = state?.startedAt ?? null;
+  // Última posição que este celular gravou: não grava a mesma de novo enquanto a tela ainda não atualizou
+  // (gravar sem parar fazia os botões do relógio piscarem).
+  const syncedPosition = useRef<number | null>(null);
   useEffect(() => {
     if (!game.isHost || syncPosition === null || syncStart === null || clockBusy) return;
-    if (syncPosition !== game.currentLevel) clockMutate({ kind: 'sync', position: syncPosition, startedAt: syncStart });
+    if (syncPosition === game.currentLevel) {
+      syncedPosition.current = null;
+      return;
+    }
+    if (syncedPosition.current === syncPosition) return;
+    syncedPosition.current = syncPosition;
+    // Se falhar, não insiste (insistir também fazia piscar): os outros celulares já calculam o nível sozinhos,
+    // e a próxima posição é gravada quando o relógio andar de novo.
+    clockMutate({ kind: 'sync', position: syncPosition, startedAt: syncStart });
   }, [game.isHost, game.currentLevel, syncPosition, syncStart, clockBusy, clockMutate]);
 
   // Alertas: novo nível (voz + vibração), último minuto, rebuy e add-on falados.
